@@ -8,6 +8,8 @@ import 'package:cineconnect/features/production_house/data/models/application.da
 import 'package:cineconnect/features/production_house/data/models/opportunity.dart';
 import 'package:cineconnect/features/production_house/data/repositories/application_repository.dart';
 import 'package:cineconnect/features/production_house/opportunities/opportunities_provider.dart';
+import 'package:cineconnect/features/production_house/talent_discovery/talent_detail_screen.dart';
+import 'package:cineconnect/features/production_house/talent_discovery/talent_provider.dart';
 import 'application_status_badge.dart';
 import 'applications_provider.dart';
 import 'audition_video_player_dialog.dart';
@@ -119,12 +121,24 @@ class _ApplicationDetailScreenState
     }
   }
 
-  Future<void> _changeStatus(ApplicationStatus status) async {
+  Future<void> _changeStatus(JobApplication app, ApplicationStatus status) async {
     setState(() => _busy = true);
     try {
       await ref
           .read(applicationsProvider.notifier)
           .setStatus(widget.applicationId, status);
+      final oppId = app.opportunityId;
+      if (oppId != null && oppId.isNotEmpty) {
+        ref.invalidate(opportunityApplicationsProvider(oppId));
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppColors.surface,
+            content: Text('Application marked as ${status.label}'),
+          ),
+        );
+      }
     } catch (e) {
       if (mounted) {
         final message = e is ApiException
@@ -139,12 +153,12 @@ class _ApplicationDetailScreenState
     }
   }
 
-  Future<void> _confirmReject(String name) async {
+  Future<void> _confirmReject(JobApplication app) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Reject this application?'),
-        content: Text('Are you sure you want to reject $name?'),
+        content: Text('Are you sure you want to reject ${app.talent.fullName}?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -161,123 +175,80 @@ class _ApplicationDetailScreenState
       ),
     );
     if (confirmed == true) {
-      await _changeStatus(ApplicationStatus.rejected);
+      await _changeStatus(app, ApplicationStatus.rejected);
     }
   }
 
   List<Widget> _actions(JobApplication a) {
-    switch (a.status) {
-      case ApplicationStatus.received:
-        return [
-          ElevatedButton(
-            onPressed:
-                _busy ? null : () => _changeStatus(ApplicationStatus.underReview),
-            child: const Text('Start review'),
+    final currentValue = a.status == ApplicationStatus.received ? null : a.status;
+
+    return [
+      DropdownButtonFormField<ApplicationStatus>(
+        initialValue: currentValue,
+        decoration: InputDecoration(
+          labelText: 'Application Status Action',
+          hintText: 'Select status (Accept / Reviewing / Shortlist / Reject)',
+          prefixIcon: const Icon(Icons.assignment_turned_in_outlined, color: AppColors.gold),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+        items: const [
+          DropdownMenuItem(
+            value: ApplicationStatus.accepted,
+            child: Text('Accept Application'),
           ),
-          const SizedBox(height: 12),
-          OutlinedButton(
-            onPressed: _busy ? null : () => _confirmReject(a.talent.fullName),
-            child: const Text('Reject'),
+          DropdownMenuItem(
+            value: ApplicationStatus.underReview,
+            child: Text('Reviewing Application'),
           ),
-        ];
-      case ApplicationStatus.underReview:
-        return [
-          ElevatedButton(
-            onPressed:
-                _busy ? null : () => _changeStatus(ApplicationStatus.shortlisted),
-            child: const Text('Shortlist'),
+          DropdownMenuItem(
+            value: ApplicationStatus.shortlisted,
+            child: Text('Shortlist Application'),
           ),
-          const SizedBox(height: 12),
-          OutlinedButton(
-            onPressed: _busy ? null : () => _confirmReject(a.talent.fullName),
-            child: const Text('Reject'),
-          ),
-        ];
-      case ApplicationStatus.shortlisted:
-        return [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.gold),
-            ),
-            child: const Text(
-              'Shortlisted. Next step: contact the candidate and arrange an audition or interview.',
+          DropdownMenuItem(
+            value: ApplicationStatus.rejected,
+            child: Text(
+              'Reject Application',
+              style: TextStyle(color: AppColors.error),
             ),
           ),
-          const SizedBox(height: 12),
-          ElevatedButton(
-            onPressed:
-                _busy ? null : () => _changeStatus(ApplicationStatus.accepted),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.success,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Accept candidate'),
+        ],
+        onChanged: _busy
+            ? null
+            : (selected) {
+                if (selected == null || selected == a.status) return;
+                if (selected == ApplicationStatus.rejected) {
+                  _confirmReject(a);
+                } else {
+                  _changeStatus(a, selected);
+                }
+              },
+      ),
+      if (a.status == ApplicationStatus.accepted ||
+          a.status == ApplicationStatus.shortlisted) ...[
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () => context.push(
+            '/ph-chat?collaborationId=${a.talent.id}',
           ),
-          const SizedBox(height: 12),
-          OutlinedButton(
-            onPressed: () => context.push(
-              '/ph-chat?collaborationId=${a.talent.id}',
-            ),
-            child: const Text('Contact candidate'),
-          ),
-          const SizedBox(height: 12),
-          TextButton(
-            onPressed:
-                _busy ? null : () => _changeStatus(ApplicationStatus.underReview),
-            child: const Text('Move back to review'),
-          ),
-        ];
-      case ApplicationStatus.accepted:
-        return [
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.success),
-            ),
-            child: const Text(
-              'Candidate accepted for this role. Contracting and onboarding underway.',
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextButton(
-            onPressed:
-                _busy ? null : () => _changeStatus(ApplicationStatus.underReview),
-            child: const Text('Move back to review'),
-          ),
-        ];
-      case ApplicationStatus.rejected:
-        return [
-          const Text(
-            'This application was rejected.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textMuted),
-          ),
-          const SizedBox(height: 12),
-          TextButton(
-            onPressed:
-                _busy ? null : () => _changeStatus(ApplicationStatus.underReview),
-            child: const Text('Move back to review'),
-          ),
-        ];
-    }
+          icon: const Icon(Icons.chat_bubble_outline, size: 18),
+          label: const Text('Contact Candidate'),
+        ),
+      ],
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
-    final applicationsAsync = ref.watch(applicationsProvider);
+    final appAsync = ref.watch(applicationDetailProvider(widget.applicationId));
+    final cachedList = ref.watch(applicationsProvider).valueOrNull;
     final opportunities = ref.watch(opportunitiesProvider).maybeWhen(
           data: (list) => list,
           orElse: () => <Opportunity>[],
         );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Application')),
-      body: applicationsAsync.when(
+      appBar: AppBar(title: const Text('Applicant Profile & Review')),
+      body: appAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(
           child: Column(
@@ -285,105 +256,106 @@ class _ApplicationDetailScreenState
             children: [
               const Text('Could not load this application'),
               TextButton(
-                onPressed: () => ref.invalidate(applicationsProvider),
+                onPressed: () =>
+                    ref.invalidate(applicationDetailProvider(widget.applicationId)),
                 child: const Text('Try again'),
               ),
             ],
           ),
         ),
-        data: (list) {
-          final a =
-              list.where((x) => x.id == widget.applicationId).firstOrNull;
+        data: (fetched) {
+          final a = fetched ??
+              cachedList
+                  ?.where((x) => x.id == widget.applicationId)
+                  .firstOrNull;
           if (a == null) {
             return const Center(child: Text('Application not found'));
           }
           final t = a.talent;
           final d = a.appliedAt;
-          final opportunityTitle = opportunities
+          final opportunityTitle = a.opportunityTitle ??
+              opportunities
                   .where((o) => o.id == a.opportunityId)
                   .map((o) => o.title)
                   .firstOrNull ??
-              'Unknown casting call';
+              'Casting Call';
+          final fullTalentAsync = ref.watch(talentDetailProvider(t.id));
 
           return SafeArea(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 30,
-                        backgroundColor: AppColors.gold,
-                        child: Text(
-                          t.initials,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            color: AppColors.black,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                  // 1. Application Summary & Review Actions Card
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
                           children: [
-                            Text(
-                              t.fullName,
-                              style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
+                            Expanded(
+                              child: Text(
+                                opportunityTitle,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.gold,
+                                ),
                               ),
                             ),
-                            Text(
-                              '${t.role} · ${t.location}',
-                              style:
-                                  const TextStyle(color: AppColors.textMuted),
-                            ),
+                            ApplicationStatusBadge(status: a.status),
                           ],
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => context.push('/talent-profile/${t.id}'),
-                      icon: const Icon(Icons.person_outline, size: 18),
-                      label: const Text('View full profile'),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          opportunityTitle,
+                        const SizedBox(height: 4),
+                        Text(
+                          'Applied on ${d.day}/${d.month}/${d.year}',
                           style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.gold,
+                            fontSize: 12,
+                            color: AppColors.textMuted,
                           ),
                         ),
-                      ),
-                      ApplicationStatusBadge(status: a.status),
-                    ],
+                        if (a.coverLetter.trim().isNotEmpty) ...[
+                          const SizedBox(height: 14),
+                          const Text(
+                            'Cover Letter / Pitch',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(a.coverLetter),
+                        ],
+                        const SizedBox(height: 16),
+                        ..._actions(a),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Applied on ${d.day}/${d.month}/${d.year}',
-                    style: const TextStyle(color: AppColors.textMuted),
+                  const SizedBox(height: 20),
+
+                  // 2. Complete Talent Profile (Follow, Invite Collaborators, Portfolio, Posts, Reels)
+                  fullTalentAsync.when(
+                    loading: () => const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                    error: (_, __) => TalentProfileBody(
+                      talent: t,
+                      embedded: true,
+                    ),
+                    data: (fullTalent) => TalentProfileBody(
+                      talent: fullTalent,
+                      embedded: true,
+                    ),
                   ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'Cover letter',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(a.coverLetter),
 
                   // Audition Media Attachments
                   if (a.reelUrl != null || a.resumeUrl != null) ...[
@@ -539,8 +511,6 @@ class _ApplicationDetailScreenState
                       const SizedBox(height: 10),
                     ],
                   ],
-                  const SizedBox(height: 32),
-                  ..._actions(a),
                 ],
               ),
             ),

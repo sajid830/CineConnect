@@ -540,10 +540,20 @@ async def update_application_status(
     if not app_record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found")
 
-    # Check that this application belongs to an opportunity owned by this PH
-    opp_res = await db.execute(select(Opportunity).where(Opportunity.id == app_record.opportunity_id))
-    opp = opp_res.scalar_one_or_none()
-    if not opp or opp.production_house_id != ph.id:
+    # Check that this application belongs to an opportunity or project owned by this PH
+    is_owner = False
+    if app_record.opportunity_id:
+        opp_res = await db.execute(select(Opportunity).where(Opportunity.id == app_record.opportunity_id))
+        opp = opp_res.scalar_one_or_none()
+        if opp and opp.production_house_id == ph.id:
+            is_owner = True
+    elif app_record.project_id:
+        proj_res = await db.execute(select(Project).where(Project.id == app_record.project_id))
+        proj = proj_res.scalar_one_or_none()
+        if proj and proj.production_house_id == ph.id:
+            is_owner = True
+
+    if not is_owner:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have permission to change status for this application.",

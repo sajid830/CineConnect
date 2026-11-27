@@ -29,32 +29,60 @@ class _InviteButtonState extends ConsumerState<InviteButton> {
   Future<void> _invite() async {
     setState(() => _busy = true);
     try {
-      final projects = await ref.read(projectsProvider.future);
-      final eligible =
-          projects.where((p) => p.status != ProjectStatus.completed).toList();
+      List<Project> eligible = const [];
+      try {
+        final projects = await ref.read(projectsProvider.future);
+        eligible =
+            projects.where((p) => p.status != ProjectStatus.completed).toList();
+      } catch (_) {}
       if (!mounted) return;
+
+      String? selectedProjectId;
+      String chosenLabel = 'Direct Studio Collaboration';
+
       if (eligible.isEmpty) {
-        _say('Create an upcoming or ongoing project first');
-        return;
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dCtx) => AlertDialog(
+            title: const Text('Invite to collaborate'),
+            content: Text(
+              'Send a direct collaboration invitation to ${widget.talent.fullName}?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dCtx).pop(false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(dCtx).pop(true),
+                child: const Text('Send Invite'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true || !mounted) return;
+      } else {
+        final choice = await showModalBottomSheet<_InviteChoice>(
+          context: context,
+          builder: (_) => _ProjectPickerSheet(
+            projects: eligible,
+            talentName: widget.talent.fullName,
+          ),
+        );
+        if (choice == null || !mounted) return;
+        selectedProjectId = choice.project?.id;
+        chosenLabel = choice.project?.title ?? 'Direct Studio Collaboration';
       }
 
-      final chosen = await showModalBottomSheet<Project>(
-        context: context,
-        builder: (_) => _ProjectPickerSheet(
-          projects: eligible,
-          talentName: widget.talent.fullName,
-        ),
-      );
-      if (chosen == null || !mounted) return;
-
       await ref.read(collaborationsProvider.notifier).invite(
-            projectId: chosen.id,
+            projectId: selectedProjectId,
             talentId: widget.talent.id,
+            role: widget.talent.role,
           );
       if (!mounted) return;
-      _say('Invitation sent to ${widget.talent.fullName} for ${chosen.title}');
+      _say('Invitation sent to ${widget.talent.fullName} ($chosenLabel)');
     } on AlreadyInvitedException {
-      if (mounted) _say('${widget.talent.fullName} is already on that project');
+      if (mounted) _say('${widget.talent.fullName} is already invited');
     } catch (e) {
       if (mounted) {
         if (e is ApiException && e.message.isNotEmpty) {
@@ -81,6 +109,11 @@ class _InviteButtonState extends ConsumerState<InviteButton> {
           : const Text('Invite to collaborate'),
     );
   }
+}
+
+class _InviteChoice {
+  final Project? project;
+  const _InviteChoice(this.project);
 }
 
 class _ProjectPickerSheet extends StatelessWidget {
@@ -110,6 +143,22 @@ class _ProjectPickerSheet extends StatelessWidget {
               child: ListView(
                 shrinkWrap: true,
                 children: [
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.bolt_rounded, color: AppColors.gold),
+                    title: const Text(
+                      'Direct Studio Collaboration',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: const Text(
+                      'Invite directly without linking a project',
+                      style: TextStyle(color: AppColors.textMuted),
+                    ),
+                    trailing: const Icon(Icons.chevron_right, color: AppColors.gold),
+                    onTap: () =>
+                        Navigator.of(context).pop(const _InviteChoice(null)),
+                  ),
+                  const Divider(height: 16),
                   for (final p in projects)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -119,7 +168,8 @@ class _ProjectPickerSheet extends StatelessWidget {
                         style: const TextStyle(color: AppColors.textMuted),
                       ),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.of(context).pop(p),
+                      onTap: () =>
+                          Navigator.of(context).pop(_InviteChoice(p)),
                     ),
                 ],
               ),

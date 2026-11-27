@@ -7,6 +7,7 @@ import '../../core/models/craft_models.dart';
 import '../../core/services/media_upload_service.dart';
 import '../../core/state/app_state.dart';
 import '../../core/utils/formatters.dart';
+import '../../features/production_house/company_profile/public_company_profile_screen.dart';
 import '../../features/production_house/data/models/project.dart';
 
 class NaukriCastingBoard extends StatefulWidget {
@@ -874,15 +875,14 @@ class _NaukriCastingBoardState extends State<NaukriCastingBoard> {
       case ApplicationStatus.submitted:
         return _statusPill('SUBMITTED', Colors.blue);
       case ApplicationStatus.underDirectorReview:
-        return _statusPill('UNDER DIRECTOR REVIEW', CineColors.warning);
+        return _statusPill('REVIEWING APPLICATION', CineColors.warning);
       case ApplicationStatus.shortlisted:
-        return _statusPill('SHORTLISTED', CineColors.gold);
       case ApplicationStatus.callSheetHold:
-        return _statusPill('CALL-SHEET HOLD', const Color(0xFF00E5FF));
+        return _statusPill('SHORTLISTED', CineColors.gold);
       case ApplicationStatus.booked:
-        return _statusPill('BOOKED / CONTRACTED', CineColors.success);
+        return _statusPill('ACCEPTED', CineColors.success);
       case ApplicationStatus.rejected:
-        return _statusPill('NOT SELECTED', Colors.redAccent);
+        return _statusPill('REJECTED', Colors.redAccent);
       case ApplicationStatus.unknown:
         return _statusPill('STATUS PENDING', CineColors.textMuted);
     }
@@ -1283,36 +1283,70 @@ class _NaukriCastingBoardState extends State<NaukriCastingBoard> {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: CineColors.surfaceElevated,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: CineColors.border),
-                            ),
-                            child: Center(
-                              child: Text(
-                                job.studioBannerLogo,
-                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: CineColors.gold),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  job.projectTitle,
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: CineColors.textPrimary),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${job.studioName} • ${job.councilId}',
-                                  style: const TextStyle(fontSize: 11, color: CineColors.textMuted),
-                                ),
-                              ],
+                            child: InkWell(
+                              onTap: job.productionHouseId != null &&
+                                      job.productionHouseId!.isNotEmpty
+                                  ? () => Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              PublicCompanyProfileScreen(
+                                            houseId: job.productionHouseId!,
+                                          ),
+                                        ),
+                                      )
+                                  : null,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: CineColors.surfaceElevated,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: CineColors.border),
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        job.studioBannerLogo,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 12,
+                                          color: CineColors.gold,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          job.projectTitle,
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.bold,
+                                            color: CineColors.textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${job.studioName} • ${job.councilId}',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: job.productionHouseId != null
+                                                ? CineColors.goldLight
+                                                : CineColors.textMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                           // Match % Badge
@@ -1471,6 +1505,10 @@ class _NaukriCastingBoardState extends State<NaukriCastingBoard> {
                               ),
                             ),
                           ),
+                          if (job.hasUserApplied) ...[
+                            const SizedBox(width: 8),
+                            _buildStatusBadge(job.applicationStatus),
+                          ],
                         ],
                       ),
                     ],
@@ -1554,18 +1592,39 @@ class _NaukriCastingBoardState extends State<NaukriCastingBoard> {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              width: 42,
-                              height: 42,
-                              decoration: BoxDecoration(
-                                color: CineColors.surfaceElevated,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: CineColors.gold.withValues(alpha: 0.4)),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  studioLogo,
-                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: CineColors.gold),
+                            InkWell(
+                              onTap: project.productionHouseId != null &&
+                                      project.productionHouseId!.isNotEmpty
+                                  ? () => Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              PublicCompanyProfileScreen(
+                                            houseId: project.productionHouseId!,
+                                          ),
+                                        ),
+                                      )
+                                  : null,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: CineColors.surfaceElevated,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color:
+                                        CineColors.gold.withValues(alpha: 0.4),
+                                  ),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    studioLogo,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                      color: CineColors.gold,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -1785,16 +1844,8 @@ class _NaukriCastingBoardState extends State<NaukriCastingBoard> {
                             Text('Budget: ${project.budget}', style: const TextStyle(fontSize: 11, color: CineColors.textMuted)),
                           ],
                           const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              _trackerDot('Submitted', true),
-                              _trackerLine(project.applicationStatus != 'submitted' && project.applicationStatus != null),
-                              _trackerDot('Review', project.applicationStatus != 'submitted' && project.applicationStatus != null),
-                              _trackerLine(project.applicationStatus == 'shortlisted' || project.applicationStatus == 'accepted'),
-                              _trackerDot('Shortlist', project.applicationStatus == 'shortlisted' || project.applicationStatus == 'accepted'),
-                              _trackerLine(project.applicationStatus == 'accepted'),
-                              _trackerDot('Booked', project.applicationStatus == 'accepted'),
-                            ],
+                          _buildLiveStatusTracker(
+                            ProductionJobBrief.parseStatus(project.applicationStatus),
                           ),
                         ],
                       ),
@@ -1850,33 +1901,7 @@ class _NaukriCastingBoardState extends State<NaukriCastingBoard> {
                           const SizedBox(height: 6),
                           Text('Shoot Window: ${job.shootWindow}', style: const TextStyle(fontSize: 11, color: CineColors.textMuted)),
                           const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              _trackerDot('Submitted', true),
-                              _trackerLine(job.applicationStatus != ApplicationStatus.submitted &&
-                                  job.applicationStatus != ApplicationStatus.rejected &&
-                                  job.applicationStatus != ApplicationStatus.unknown),
-                              _trackerDot(
-                                  'Review',
-                                  job.applicationStatus != ApplicationStatus.submitted &&
-                                      job.applicationStatus != ApplicationStatus.rejected &&
-                                      job.applicationStatus != ApplicationStatus.unknown),
-                              _trackerLine(job.applicationStatus == ApplicationStatus.shortlisted ||
-                                  job.applicationStatus == ApplicationStatus.callSheetHold ||
-                                  job.applicationStatus == ApplicationStatus.booked),
-                              _trackerDot(
-                                  'Shortlist',
-                                  job.applicationStatus == ApplicationStatus.shortlisted ||
-                                      job.applicationStatus == ApplicationStatus.callSheetHold ||
-                                      job.applicationStatus == ApplicationStatus.booked),
-                              _trackerLine(job.applicationStatus == ApplicationStatus.callSheetHold ||
-                                  job.applicationStatus == ApplicationStatus.booked),
-                              _trackerDot(
-                                  'Hold',
-                                  job.applicationStatus == ApplicationStatus.callSheetHold ||
-                                      job.applicationStatus == ApplicationStatus.booked),
-                            ],
-                          ),
+                          _buildLiveStatusTracker(job.applicationStatus),
                         ],
                       ),
                     );
@@ -1891,27 +1916,74 @@ class _NaukriCastingBoardState extends State<NaukriCastingBoard> {
   );
 }
 
-  Widget _trackerDot(String title, bool isDone) {
-    return Column(
+  Widget _buildLiveStatusTracker(ApplicationStatus status) {
+    final isAccepted = status == ApplicationStatus.booked ||
+        status == ApplicationStatus.underDirectorReview ||
+        status == ApplicationStatus.shortlisted ||
+        status == ApplicationStatus.rejected;
+    final isReviewing = status == ApplicationStatus.underDirectorReview ||
+        status == ApplicationStatus.shortlisted ||
+        status == ApplicationStatus.rejected;
+    final isShortlisted = status == ApplicationStatus.shortlisted;
+    final isRejected = status == ApplicationStatus.rejected;
+
+    return Row(
       children: [
-        CircleAvatar(
-          radius: 8,
-          backgroundColor: isDone ? CineColors.gold : CineColors.surfaceElevated,
-          child: isDone
-              ? const Icon(Icons.check, size: 10, color: Colors.black)
-              : Container(width: 4, height: 4, decoration: const BoxDecoration(color: CineColors.textMuted, shape: BoxShape.circle)),
+        _trackerDot('Accepted', isAccepted),
+        _trackerLine(isReviewing),
+        _trackerDot('Reviewing', isReviewing),
+        _trackerLine(isShortlisted || isRejected, isError: isRejected),
+        _trackerDot(
+          isRejected ? 'Rejected' : 'Shortlisted',
+          isShortlisted || isRejected,
+          isError: isRejected,
         ),
-        const SizedBox(height: 2),
-        Text(title, style: TextStyle(fontSize: 8.5, color: isDone ? CineColors.gold : CineColors.textMuted, fontWeight: FontWeight.bold)),
       ],
     );
   }
 
-  Widget _trackerLine(bool isDone) {
+  Widget _trackerDot(String title, bool isDone, {bool isError = false}) {
+    final activeColor = isError ? Colors.redAccent : CineColors.gold;
+    return Column(
+      children: [
+        CircleAvatar(
+          radius: 9,
+          backgroundColor: isDone ? activeColor : CineColors.surfaceElevated,
+          child: isDone
+              ? Icon(
+                  isError ? Icons.close : Icons.check,
+                  size: 11,
+                  color: isError ? Colors.white : Colors.black,
+                )
+              : Container(
+                  width: 4,
+                  height: 4,
+                  decoration: const BoxDecoration(
+                    color: CineColors.textMuted,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 9.5,
+            color: isDone ? activeColor : CineColors.textMuted,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _trackerLine(bool isDone, {bool isError = false}) {
     return Expanded(
       child: Container(
         height: 2,
-        color: isDone ? CineColors.gold : CineColors.border,
+        color: isDone
+            ? (isError ? Colors.redAccent : CineColors.gold)
+            : CineColors.border,
         margin: const EdgeInsets.only(bottom: 12),
       ),
     );

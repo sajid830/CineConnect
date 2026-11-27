@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:cineconnect/app/theme.dart';
+import 'package:cineconnect/core/network/api_client.dart';
+import 'package:cineconnect/core/network/api_endpoints.dart';
+import 'package:cineconnect/features/production_house/data/models/company_profile.dart';
 import 'package:cineconnect/features/production_house/data/models/talent.dart';
 import 'talent_provider.dart';
 
@@ -16,6 +19,16 @@ class TalentPage extends ConsumerStatefulWidget {
 class _TalentPageState extends ConsumerState<TalentPage> {
   final _searchController = TextEditingController();
   Timer? _debounce;
+  int _searchMode = 0; // 0: Talent, 1: Production Houses
+  List<CompanyProfile> _studios = [];
+  bool _loadingStudios = false;
+  String? _studiosError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStudios('');
+  }
 
   @override
   void dispose() {
@@ -24,10 +37,48 @@ class _TalentPageState extends ConsumerState<TalentPage> {
     super.dispose();
   }
 
+  Future<void> _loadStudios(String query) async {
+    setState(() {
+      _loadingStudios = true;
+      _studiosError = null;
+    });
+    try {
+      final params = <String, dynamic>{
+        if (query.trim().isNotEmpty) 'q': query.trim(),
+        'limit': 50,
+      };
+      final res = await ApiClient().get(
+        '${ApiEndpoints.productionHousesCollection}/search',
+        queryParams: params,
+      );
+      if (res is List && mounted) {
+        setState(() {
+          _studios = res
+              .whereType<Map<String, dynamic>>()
+              .map(CompanyProfile.fromJson)
+              .toList();
+          _loadingStudios = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _studiosError = 'Could not load production houses';
+          _loadingStudios = false;
+        });
+      }
+    }
+  }
+
   void _onSearchChanged(String value) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 400), () {
-      ref.read(talentFilterProvider.notifier).setQuery(value.trim());
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      final q = value.trim();
+      if (_searchMode == 0) {
+        ref.read(talentFilterProvider.notifier).setQuery(q);
+      } else {
+        _loadStudios(q);
+      }
     });
   }
 
@@ -52,17 +103,224 @@ class _TalentPageState extends ConsumerState<TalentPage> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: TextField(
-            controller: _searchController,
-            onChanged: _onSearchChanged,
-            decoration: const InputDecoration(
-              hintText: 'Search by name or role',
-              prefixIcon: Icon(Icons.search),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: () {
+                      setState(() => _searchMode = 0);
+                      ref
+                          .read(talentFilterProvider.notifier)
+                          .setQuery(_searchController.text.trim());
+                    },
+                    borderRadius: BorderRadius.circular(9),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        color: _searchMode == 0
+                            ? AppColors.gold.withValues(alpha: 0.16)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(9),
+                        border: _searchMode == 0
+                            ? Border.all(color: AppColors.gold)
+                            : null,
+                      ),
+                      child: Text(
+                        'Talent',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontWeight: _searchMode == 0
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                          color: _searchMode == 0
+                              ? AppColors.gold
+                              : AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: InkWell(
+                    onTap: () {
+                      setState(() => _searchMode = 1);
+                      _loadStudios(_searchController.text.trim());
+                    },
+                    borderRadius: BorderRadius.circular(9),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        color: _searchMode == 1
+                            ? AppColors.gold.withValues(alpha: 0.16)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(9),
+                        border: _searchMode == 1
+                            ? Border.all(color: AppColors.gold)
+                            : null,
+                      ),
+                      child: Text(
+                        'Production Houses',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontWeight: _searchMode == 1
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                          color: _searchMode == 1
+                              ? AppColors.gold
+                              : AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        SizedBox(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: TextField(
+            controller: _searchController,
+            onChanged: _onSearchChanged,
+            decoration: InputDecoration(
+              hintText: _searchMode == 0
+                  ? 'Search talent by name or role'
+                  : 'Search studios by studio name or location',
+              prefixIcon: const Icon(Icons.search),
+            ),
+          ),
+        ),
+        if (_searchMode == 1)
+          Expanded(
+            child: _loadingStudios
+                ? const Center(child: CircularProgressIndicator())
+                : _studiosError != null
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(_studiosError!),
+                            TextButton(
+                              onPressed: () => _loadStudios(
+                                _searchController.text.trim(),
+                              ),
+                              child: const Text('Try again'),
+                            ),
+                          ],
+                        ),
+                      )
+                    : _studios.isEmpty
+                        ? const Center(
+                            child: Text(
+                              'No production houses match your search',
+                              style: TextStyle(color: AppColors.textMuted),
+                            ),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                            itemCount: _studios.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              final s = _studios[index];
+                              return InkWell(
+                                onTap: () =>
+                                    context.push('/studio-profile/${s.id}'),
+                                borderRadius: BorderRadius.circular(14),
+                                child: Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surface,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border:
+                                        Border.all(color: AppColors.border),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      CircleAvatar(
+                                        radius: 24,
+                                        backgroundColor: AppColors.gold
+                                            .withValues(alpha: 0.18),
+                                        child: Text(
+                                          s.initials,
+                                          style: const TextStyle(
+                                            color: AppColors.gold,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Flexible(
+                                                  child: Text(
+                                                    s.companyName,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontSize: 15,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (s.isVerified) ...const [
+                                                  SizedBox(width: 4),
+                                                  Icon(
+                                                    Icons.verified,
+                                                    size: 16,
+                                                    color: AppColors.gold,
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                            if (s.specialization.isNotEmpty)
+                                              Text(
+                                                s.specialization,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 12.5,
+                                                  color: AppColors.gold,
+                                                ),
+                                              ),
+                                            if (s.location.isNotEmpty)
+                                              Text(
+                                                s.location,
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  color: AppColors.textMuted,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      const Icon(
+                                        Icons.chevron_right,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+          )
+        else ...[
+          SizedBox(
           height: 44,
           child: ListView(
             scrollDirection: Axis.horizontal,
@@ -130,6 +388,7 @@ class _TalentPageState extends ConsumerState<TalentPage> {
             },
           ),
         ),
+        ],
       ],
     );
   }

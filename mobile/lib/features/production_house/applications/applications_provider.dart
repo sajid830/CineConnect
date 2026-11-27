@@ -10,10 +10,16 @@ class ApplicationsNotifier extends AsyncNotifier<List<JobApplication>> {
 
   Future<void> setStatus(String id, ApplicationStatus status) async {
     await ref.read(applicationRepositoryProvider).updateStatus(id, status);
+    ref.invalidate(applicationDetailProvider(id));
     ref.invalidateSelf();
     await future;
   }
 }
+
+final applicationDetailProvider =
+    FutureProvider.autoDispose.family<JobApplication?, String>((ref, id) async {
+  return ref.read(applicationRepositoryProvider).getApplicationById(id);
+});
 
 final applicationsProvider =
     AsyncNotifierProvider<ApplicationsNotifier, List<JobApplication>>(

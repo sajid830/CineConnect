@@ -346,6 +346,7 @@ class ProductionJobBrief {
   final int requiredMembers;
   final DateTime? workStartDate;
   final String? experience;
+  final String? productionHouseId;
 
   const ProductionJobBrief({
     required this.id,
@@ -368,6 +369,7 @@ class ProductionJobBrief {
     this.requiredMembers = 1,
     this.workStartDate,
     this.experience,
+    this.productionHouseId,
   });
 
   ProductionJobBrief copyWith({
@@ -400,6 +402,7 @@ class ProductionJobBrief {
       requiredMembers: requiredMembers ?? this.requiredMembers,
       workStartDate: workStartDate ?? this.workStartDate,
       experience: experience ?? this.experience,
+      productionHouseId: productionHouseId,
     );
   }
 
@@ -519,6 +522,7 @@ class ProductionJobBrief {
       requiredMembers: (json['required_members'] as num?)?.toInt() ?? 1,
       workStartDate: workDate,
       experience: json['experience']?.toString(),
+      productionHouseId: phId,
     );
   }
 }

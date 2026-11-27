@@ -40,19 +40,37 @@ async def create_collaboration(
     if not ph:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Production house profile not found")
 
-    # 2. Verify project ownership
-    proj_res = await db.execute(
-        select(Project).where(
-            Project.id == collab_in.project_id,
-            Project.production_house_id == ph.id,
+    # 2. Verify project ownership, or resolve/create a Direct Studio Collaboration project
+    if collab_in.project_id is not None:
+        proj_res = await db.execute(
+            select(Project).where(
+                Project.id == collab_in.project_id,
+                Project.production_house_id == ph.id,
+            )
         )
-    )
-    project = proj_res.scalar_one_or_none()
-    if not project:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found or does not belong to your production house.",
+        project = proj_res.scalar_one_or_none()
+        if not project:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Project not found or does not belong to your production house.",
+            )
+    else:
+        proj_res = await db.execute(
+            select(Project).where(
+                Project.production_house_id == ph.id,
+                Project.title == "Direct Studio Collaboration",
+            )
         )
+        project = proj_res.scalar_one_or_none()
+        if not project:
+            project = Project(
+                production_house_id=ph.id,
+                title="Direct Studio Collaboration",
+                description="Direct collaboration invitation from studio",
+                status="ongoing",
+            )
+            db.add(project)
+            await db.flush()
 
     # 3. Verify target talent exists and is a talent account
     talent_res = await db.execute(select(User).where(User.id == collab_in.talent_id))
@@ -68,7 +86,7 @@ async def create_collaboration(
     # 4. Check existing collaboration for this project & talent
     existing_res = await db.execute(
         select(Collaboration).where(
-            Collaboration.project_id == collab_in.project_id,
+            Collaboration.project_id == project.id,
             Collaboration.talent_id == collab_in.talent_id,
         )
     )
@@ -101,7 +119,7 @@ async def create_collaboration(
         return to_ph_collaboration_response(inactive_collab)
 
     collaboration = Collaboration(
-        project_id=collab_in.project_id,
+        project_id=project.id,
         talent_id=collab_in.talent_id,
         role=collab_in.role,
         status="invited",

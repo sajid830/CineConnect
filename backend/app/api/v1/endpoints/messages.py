@@ -48,22 +48,28 @@ async def send_message(
 
     # 2. Verify recipient exists
     rec_res = await db.execute(select(User).where(User.id == msg_in.recipient_id))
-    if not rec_res.scalar_one_or_none():
+    recipient = rec_res.scalar_one_or_none()
+    if not recipient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recipient user not found")
 
-    # 3. Verify accepted collaboration authorization
-    collab = await get_accepted_collaboration(db, current_user.id, msg_in.recipient_id)
-    if not collab:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Messaging is only allowed between talent and production houses with an accepted collaboration.",
-        )
+    # 3. Authorization: allow direct Talent <-> Talent messaging, or Talent <-> PH with accepted collaboration
+    collab_id = None
+    if current_user.account_type == "talent" and recipient.account_type == "talent":
+        collab_id = None
+    else:
+        collab = await get_accepted_collaboration(db, current_user.id, msg_in.recipient_id)
+        if not collab:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Messaging is only allowed between talent and production houses with an accepted collaboration.",
+            )
+        collab_id = collab.id
 
     # 4. Create and persist message
     message = Message(
         sender_id=current_user.id,
         recipient_id=msg_in.recipient_id,
-        collaboration_id=collab.id,
+        collaboration_id=collab_id,
         client_message_id=msg_in.client_message_id,
         body=msg_in.body,
         is_read=False,

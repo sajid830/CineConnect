@@ -6,7 +6,6 @@ import 'package:cineconnect/core/config/env_config.dart';
 import 'package:cineconnect/core/utils/web_tab_sync.dart';
 import 'package:cineconnect/features/talent/presentation/talent_portal_screen.dart';
 import 'package:cineconnect/features/production_house/dashboard/dashboard_screen.dart';
-import 'email_confirmation_screen.dart';
 import 'forgot_password_screen.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -30,6 +29,7 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   late bool isLogin;
   bool isLoading = false;
+  String? _inlineConfirmationMsg;
 
   bool get isProduction =>
       widget.selectedRole == 'production' ||
@@ -306,16 +306,21 @@ class _AuthScreenState extends State<AuthScreen> {
           emailRedirectTo: EnvConfig.authCallbackUrl(isRecovery: false),
         );
 
-        setPendingEmailVerification(true);
+        setPendingEmailVerification(false);
 
         if (mounted) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => EmailConfirmationScreen(
-                email: email,
-                selectedRole: widget.selectedRole,
-              ),
+          setState(() {
+            isLogin = true;
+            _passwordController.clear();
+            _confirmPasswordController.clear();
+            _inlineConfirmationMsg =
+                'We have sent a confirmation mail to your email ($email). Please confirm your email and sign in.';
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('We have sent a confirmation mail to your email.'),
+              backgroundColor: AppColors.gold,
+              duration: Duration(seconds: 4),
             ),
           );
         }
@@ -674,6 +679,39 @@ class _AuthScreenState extends State<AuthScreen> {
                           ],
                         ),
                 ),
+                if (_inlineConfirmationMsg != null) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.gold.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppColors.gold.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.mark_email_read_outlined,
+                          color: AppColors.gold,
+                          size: 22,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            _inlineConfirmationMsg!,
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 24),
 
                 Row(

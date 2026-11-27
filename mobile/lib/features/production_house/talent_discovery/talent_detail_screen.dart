@@ -54,22 +54,27 @@ class TalentDetailScreen extends ConsumerWidget {
         value: talentAsync,
         errorMessage: 'Could not load this profile',
         onRetry: () => ref.invalidate(talentDetailProvider(talentId)),
-        data: (t) => _ProfileView(talent: t),
+        data: (t) => TalentProfileBody(talent: t),
       ),
     );
   }
 }
 
-class _ProfileView extends StatefulWidget {
+class TalentProfileBody extends StatefulWidget {
   final Talent talent;
+  final bool embedded;
 
-  const _ProfileView({required this.talent});
+  const TalentProfileBody({
+    super.key,
+    required this.talent,
+    this.embedded = false,
+  });
 
   @override
-  State<_ProfileView> createState() => _ProfileViewState();
+  State<TalentProfileBody> createState() => _TalentProfileBodyState();
 }
 
-class _ProfileViewState extends State<_ProfileView> {
+class _TalentProfileBodyState extends State<TalentProfileBody> {
   static const _tabs = ['Portfolio', 'Posts', 'Reels'];
   int _activeTab = 0;
   late bool _isFollowing;
@@ -130,10 +135,7 @@ class _ProfileViewState extends State<_ProfileView> {
   @override
   Widget build(BuildContext context) {
     final t = widget.talent;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
+    final content = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Center(child: InitialsAvatar(initials: t.initials, radius: 46)),
@@ -335,7 +337,15 @@ class _ProfileViewState extends State<_ProfileView> {
 
             const SizedBox(height: 28),
           ],
-        ),
+        );
+
+    if (widget.embedded) {
+      return content;
+    }
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: content,
       ),
     );
   }

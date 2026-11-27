@@ -356,7 +356,13 @@ class _DigitalSlateProfileViewState extends State<DigitalSlateProfileView> {
       );
     }
 
-    final postsCount = widget.appState.reels.length + widget.appState.feedPosts.length;
+    final myPosts = widget.appState.feedPosts
+        .where((p) => p.authorId == talent.id)
+        .toList();
+    final myReels = widget.appState.reels
+        .where((r) => r.userId == talent.id)
+        .toList();
+    final postsCount = myReels.length + myPosts.length;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: 120),
@@ -825,7 +831,21 @@ class _DigitalSlateProfileViewState extends State<DigitalSlateProfileView> {
     }
 
     if (_activeTab == 1) {
-      final reels = widget.appState.reels;
+      final myId = widget.appState.myProfile?.id;
+      final reels = myId == null
+          ? <CineReelItem>[]
+          : widget.appState.reels.where((r) => r.userId == myId).toList();
+      if (reels.isEmpty) {
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 40),
+          child: Center(
+            child: Text(
+              'No reels posted yet',
+              style: TextStyle(color: CineColors.textMuted, fontSize: 13),
+            ),
+          ),
+        );
+      }
       return GridView.builder(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
@@ -941,7 +961,21 @@ class _DigitalSlateProfileViewState extends State<DigitalSlateProfileView> {
       );
     }
 
-    final posts = widget.appState.feedPosts;
+    final myId = widget.appState.myProfile?.id;
+    final posts = myId == null
+        ? <CineFeedPost>[]
+        : widget.appState.feedPosts.where((p) => p.authorId == myId).toList();
+    if (posts.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(
+          child: Text(
+            'No posts yet',
+            style: TextStyle(color: CineColors.textMuted, fontSize: 13),
+          ),
+        ),
+      );
+    }
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),

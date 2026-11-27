@@ -18,6 +18,7 @@ import '../../features/production_house/applications/application_detail_screen.d
 import '../../features/production_house/talent_discovery/talent_detail_screen.dart';
 import '../../features/production_house/company_profile/company_profile_screen.dart';
 import '../../features/production_house/company_profile/edit_company_profile_screen.dart';
+import '../../features/production_house/company_profile/public_company_profile_screen.dart';
 import '../../features/production_house/chat/chat_screen.dart';
 import '../../features/production_house/chat/chat_list_screen.dart';
 import '../../features/production_house/notifications/notifications_screen.dart';
@@ -247,6 +248,14 @@ final GoRouter appRouter = GoRouter(
       path: '/company-profile',
       name: 'company_profile',
       builder: (context, state) => const CompanyProfileScreen(),
+    ),
+    GoRoute(
+      path: '/studio-profile/:id',
+      name: 'public_company_profile',
+      builder: (context, state) {
+        final id = state.pathParameters['id'] ?? '';
+        return PublicCompanyProfileScreen(houseId: id);
+      },
     ),
     GoRoute(
       path: '/company-profile/edit',

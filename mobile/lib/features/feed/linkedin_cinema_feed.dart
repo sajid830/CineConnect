@@ -2,7 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cineconnect/app/theme.dart';
 import '../../core/models/craft_models.dart';
+import '../../core/network/api_client.dart';
+import '../../core/network/api_endpoints.dart';
 import '../../core/state/app_state.dart';
+import '../production_house/applications/audition_video_player_dialog.dart';
+import '../production_house/chat/chat_screen.dart';
+import '../production_house/company_profile/public_company_profile_screen.dart';
 import '../stories/story_status_bar.dart';
 import '../profile/followers_list_sheet.dart';
 
@@ -1336,12 +1341,76 @@ class CreatorProfileScreen extends StatefulWidget {
 }
 
 class _CreatorProfileScreenState extends State<CreatorProfileScreen> {
+  final ApiClient _client = ApiClient();
   late bool _isFollowed;
+  int _followersCount = 0;
+  int _followingCount = 0;
+  bool _isProductionHouse = false;
+  int _activeTab = 0; // 0: Posts, 1: Reels
+  List<CineFeedPost> _posts = [];
+  List<CineReelItem> _reels = [];
+  bool _loadingProfileData = false;
 
   @override
   void initState() {
     super.initState();
     _isFollowed = widget.isFollowed;
+    _loadCreatorData();
+  }
+
+  Future<void> _loadCreatorData() async {
+    final authorId = widget.post.authorId;
+    if (authorId == null || authorId.isEmpty) return;
+
+    setState(() => _loadingProfileData = true);
+    try {
+      final results = await Future.wait([
+        _safeGet(ApiEndpoints.followStatus(authorId)),
+        _safeGet(ApiEndpoints.userPosts(authorId)),
+        _safeGet(ApiEndpoints.reelsCollection, queryParams: {'user_id': authorId}),
+        _safeGet(ApiEndpoints.productionHouseDetails(authorId)),
+      ]);
+
+      if (!mounted) return;
+      final followData = results[0];
+      final postsData = results[1];
+      final reelsData = results[2];
+      final phData = results[3];
+
+      setState(() {
+        if (followData is Map<String, dynamic>) {
+          _isFollowed = followData['is_following'] == true;
+          _followersCount =
+              (followData['followers_count'] as num?)?.toInt() ?? 0;
+          _followingCount =
+              (followData['following_count'] as num?)?.toInt() ?? 0;
+        }
+        if (postsData is List) {
+          _posts = postsData
+              .whereType<Map<String, dynamic>>()
+              .map(CineFeedPost.fromJson)
+              .toList();
+        }
+        if (reelsData is List) {
+          _reels = reelsData
+              .whereType<Map<String, dynamic>>()
+              .map(CineReelItem.fromJson)
+              .toList();
+        }
+        _isProductionHouse = phData is Map<String, dynamic>;
+        _loadingProfileData = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingProfileData = false);
+    }
+  }
+
+  Future<dynamic> _safeGet(String path, {Map<String, dynamic>? queryParams}) async {
+    try {
+      return await _client.get(path, queryParams: queryParams);
+    } catch (_) {
+      return null;
+    }
   }
 
   @override
@@ -1436,30 +1505,34 @@ class _CreatorProfileScreenState extends State<CreatorProfileScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
-                        _buildStatColumn('18', 'Posts'),
+                        _buildStatColumn('${_posts.length}', 'Posts'),
                         _buildStatColumn(
+                          '$_followersCount',
                           'Followers',
-                          'Followers',
-                          countText: 'Followers',
                           onTap: () {
                             FollowersListSheet.show(
                               context,
                               targetUserId: post.authorId ?? '',
                               userName: post.authorName,
                               initialType: FollowListType.followers,
+                              followersCount: _followersCount,
+                              followingCount: _followingCount,
+                              onFollowCountChanged: _loadCreatorData,
                             );
                           },
                         ),
                         _buildStatColumn(
+                          '$_followingCount',
                           'Following',
-                          'Following',
-                          countText: 'Following',
                           onTap: () {
                             FollowersListSheet.show(
                               context,
                               targetUserId: post.authorId ?? '',
                               userName: post.authorName,
                               initialType: FollowListType.following,
+                              followersCount: _followersCount,
+                              followingCount: _followingCount,
+                              onFollowCountChanged: _loadCreatorData,
                             );
                           },
                         ),
@@ -1559,109 +1632,225 @@ class _CreatorProfileScreenState extends State<CreatorProfileScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: CineColors.textPrimary,
-                        side: const BorderSide(color: CineColors.border),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        padding: const EdgeInsets.symmetric(vertical: 10),
+                  if (!_isProductionHouse &&
+                      post.authorId != null &&
+                      post.authorId!.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: CineColors.textPrimary,
+                          side: const BorderSide(color: CineColors.border),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                        ),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  ChatScreen(collaborationId: post.authorId!),
+                            ),
+                          );
+                        },
+                        child: const Text('Message',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 13)),
                       ),
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            backgroundColor: CineColors.surfaceElevated,
-                            content: Text('Direct message thread opened with ${post.authorName}', style: const TextStyle(color: CineColors.gold)),
-                          ),
-                        );
-                      },
-                      child: const Text('Message', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
+            if (_isProductionHouse && post.authorId != null) ...[
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => PublicCompanyProfileScreen(
+                            houseId: post.authorId!,
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.business_rounded, color: CineColors.gold, size: 18),
+                    label: const Text(
+                      'View Full Studio Profile & Casting Calls',
+                      style: TextStyle(color: CineColors.gold, fontWeight: FontWeight.bold),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: CineColors.gold),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
 
-            // Tab Bar (Grid of Posts / Showreels)
+            // Tab Bar (Posts / Reels)
             const Divider(color: CineColors.border, height: 1),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  Icon(Icons.grid_on_rounded, color: CineColors.gold, size: 22),
-                  Icon(Icons.video_library_outlined, color: CineColors.textMuted, size: 22),
-                  Icon(Icons.assignment_ind_outlined, color: CineColors.textMuted, size: 22),
+                  TextButton.icon(
+                    onPressed: () => setState(() => _activeTab = 0),
+                    icon: Icon(
+                      Icons.grid_on_rounded,
+                      color: _activeTab == 0 ? CineColors.gold : CineColors.textMuted,
+                      size: 20,
+                    ),
+                    label: Text(
+                      'Posts (${_posts.length})',
+                      style: TextStyle(
+                        color: _activeTab == 0 ? CineColors.gold : CineColors.textMuted,
+                        fontWeight: _activeTab == 0 ? FontWeight.bold : FontWeight.normal,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => setState(() => _activeTab = 1),
+                    icon: Icon(
+                      Icons.video_library_outlined,
+                      color: _activeTab == 1 ? CineColors.gold : CineColors.textMuted,
+                      size: 20,
+                    ),
+                    label: Text(
+                      'Reels (${_reels.length})',
+                      style: TextStyle(
+                        color: _activeTab == 1 ? CineColors.gold : CineColors.textMuted,
+                        fontWeight: _activeTab == 1 ? FontWeight.bold : FontWeight.normal,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
             const Divider(color: CineColors.border, height: 1),
 
-            // 3-Column Showreel Grid (Instagram style)
-            GridView.count(
-              crossAxisCount: 3,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisSpacing: 2,
-              mainAxisSpacing: 2,
-              children: List.generate(9, (idx) {
-                return InkWell(
-                  onTap: () {
-                    showDialog(
-                      context: context,
-                      builder: (dCtx) => AlertDialog(
-                        backgroundColor: CineColors.surfaceElevated,
-                        title: Text('Showreel Take #${idx + 1}', style: const TextStyle(color: CineColors.gold, fontSize: 14)),
-                        content: Text('Previewing video slate for ${post.authorName} (${post.currentAspect}).', style: const TextStyle(color: CineColors.textPrimary, fontSize: 12)),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(dCtx),
-                            child: const Text('Close', style: TextStyle(color: CineColors.gold)),
-                          ),
-                        ],
+            if (_loadingProfileData)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Center(child: CircularProgressIndicator(color: CineColors.gold)),
+              )
+            else if (_activeTab == 0)
+              _posts.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 32),
+                      child: Center(
+                        child: Text(
+                          'No posts published yet.',
+                          style: TextStyle(color: CineColors.textMuted, fontSize: 13),
+                        ),
                       ),
-                    );
-                  },
-                  child: Container(
-                    color: CineColors.surfaceCard,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Center(
-                          child: Icon(
-                            idx.isEven ? Icons.movie_outlined : Icons.videocam_outlined,
-                            color: CineColors.gold.withValues(alpha: 0.6),
-                            size: 28,
+                    )
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(14),
+                      itemCount: _posts.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (_, idx) {
+                        final p = _posts[idx];
+                        return Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: CineColors.surfaceCard,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: CineColors.border),
                           ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (p.contentText.isNotEmpty)
+                                Text(p.contentText, style: const TextStyle(color: CineColors.textPrimary, fontSize: 13.5)),
+                              const SizedBox(height: 6),
+                              Text(
+                                '${p.likes} likes · ${p.comments} comments',
+                                style: const TextStyle(color: CineColors.textMuted, fontSize: 11.5),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    )
+            else
+              _reels.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 32),
+                      child: Center(
+                        child: Text(
+                          'No reels uploaded yet.',
+                          style: TextStyle(color: CineColors.textMuted, fontSize: 13),
                         ),
-                        Positioned(
-                          top: 4,
-                          right: 4,
+                      ),
+                    )
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(14),
+                      itemCount: _reels.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (_, idx) {
+                        final reel = _reels[idx];
+                        final videoSrc = reel.playbackUrl ?? reel.mediaUrl;
+                        return InkWell(
+                          onTap: videoSrc != null && videoSrc.isNotEmpty
+                              ? () {
+                                  showDialog(
+                                    context: context,
+                                    builder: (_) => AuditionVideoPlayerDialog(
+                                      downloadUrl: videoSrc,
+                                      candidateName: post.authorName,
+                                      projectTitle: reel.title,
+                                    ),
+                                  );
+                                }
+                              : null,
                           child: Container(
-                            padding: const EdgeInsets.all(2),
+                            padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.6),
-                              borderRadius: BorderRadius.circular(4),
+                              color: CineColors.surfaceCard,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: CineColors.border),
                             ),
-                            child: const Icon(Icons.play_arrow_rounded, color: CineColors.gold, size: 14),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: CineColors.gold.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: CineColors.gold),
+                                  ),
+                                  child: const Icon(Icons.play_arrow_rounded, color: CineColors.gold, size: 26),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(reel.title, style: const TextStyle(color: CineColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 13.5)),
+                                      if (reel.craftSpecialty.isNotEmpty)
+                                        Text(reel.craftSpecialty, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: CineColors.textMuted, fontSize: 12)),
+                                    ],
+                                  ),
+                                ),
+                                const Icon(Icons.chevron_right, color: CineColors.gold),
+                              ],
+                            ),
                           ),
-                        ),
-                        Positioned(
-                          bottom: 4,
-                          left: 4,
-                          child: Text(
-                            idx == 0 ? post.currentAspect : (idx % 2 == 0 ? '2.39:1' : '16:9'),
-                            style: const TextStyle(fontSize: 8.5, color: CineColors.textMuted, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ],
+                        );
+                      },
                     ),
-                  ),
-                );
-              }),
-            ),
           ],
         ),
       ),
