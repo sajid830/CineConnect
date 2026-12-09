@@ -68,13 +68,20 @@ class TalentApiService {
 
   Future<dynamic> listPeers({String? craft, int page = 1, int limit = 20}) async {
     final skip = (page - 1) * limit;
-    final params = <String, dynamic>{'skip': skip, 'limit': limit};
+    final params = <String, dynamic>{
+      'skip': skip,
+      'limit': limit,
+      'account_type': 'talent',
+    };
     if (craft != null && craft.isNotEmpty) params['craft'] = craft;
     return await _apiClient.get(ApiEndpoints.listUsers, queryParams: params);
   }
 
   Future<dynamic> searchPeers(String query) async {
-    return await _apiClient.get(ApiEndpoints.searchUsers, queryParams: {'q': query});
+    return await _apiClient.get(
+      ApiEndpoints.searchUsers,
+      queryParams: {'q': query, 'account_type': 'talent'},
+    );
   }
 
   Future<List<dynamic>> getMyFilmography() async {

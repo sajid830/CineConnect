@@ -387,7 +387,13 @@ class _AuthScreenState extends State<AuthScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     GestureDetector(
-                      onTap: () => Navigator.pop(context),
+                      onTap: () {
+                        if (Navigator.canPop(context)) {
+                          Navigator.pop(context);
+                        } else if (GoRouter.maybeOf(context) != null) {
+                          context.go('/role-selection');
+                        }
+                      },
                       child: const Row(
                         children: [
                           Icon(Icons.arrow_back,

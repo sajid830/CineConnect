@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:cineconnect/app/theme.dart';
 import 'package:cineconnect/core/models/craft_models.dart';
 import 'package:cineconnect/core/network/api_client.dart';
 import 'package:cineconnect/core/network/api_endpoints.dart';
+import 'package:cineconnect/features/production_house/chat/chat_screen.dart';
 import 'package:cineconnect/features/production_house/applications/audition_video_player_dialog.dart';
 import 'package:cineconnect/features/production_house/data/models/talent.dart';
 import 'package:cineconnect/shared/widgets/app_card.dart';
@@ -262,7 +264,31 @@ class _TalentProfileBodyState extends State<TalentProfileBody> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: InviteButton(talent: t),
+                  child: (Supabase.instance.client.auth.currentUser
+                                  ?.userMetadata?['account_type']
+                                  ?.toString()
+                                  .toLowerCase() ??
+                              'talent') ==
+                          'production_house'
+                      ? InviteButton(talent: t)
+                      : OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => ChatScreen(collaborationId: t.id),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.chat_bubble_outline, size: 18, color: AppColors.gold),
+                          label: const Text(
+                            'Message',
+                            style: TextStyle(color: AppColors.gold, fontWeight: FontWeight.bold),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: AppColors.gold),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                        ),
                 ),
               ],
             ),

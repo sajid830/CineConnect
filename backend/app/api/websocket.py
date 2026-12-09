@@ -153,9 +153,10 @@ async def chat_websocket_endpoint(websocket: WebSocket, token: str = None):
                         await websocket.send_text(json.dumps({"error": "Recipient user not found"}))
                         continue
 
-                    # 3. Authorization: allow Talent <-> Talent or accepted PH collaboration
+                    # 3. Authorization: allow same-role messaging (Talent <-> Talent or PH <-> PH),
+                    #    or accepted Talent <-> PH collaboration
                     collab_id = None
-                    if sender_user and sender_user.account_type == "talent" and rec_user.account_type == "talent":
+                    if sender_user and sender_user.account_type == rec_user.account_type:
                         collab_id = None
                     else:
                         collab = await get_accepted_collaboration(session, user_id, recipient_id)

@@ -118,6 +118,9 @@ async def create_production_house(
         logo_url=data.logo_url,
     )
     db.add(house)
+    if data.company_name and data.company_name.strip():
+        current_user.full_name = data.company_name.strip()
+        db.add(current_user)
     await db.commit()
     await db.refresh(house)
     house.user = current_user
@@ -167,6 +170,9 @@ async def update_my_production_house(
     house.specialization = data.specialization
     house.website = data.website
     house.logo_url = data.logo_url
+    if data.company_name and data.company_name.strip():
+        current_user.full_name = data.company_name.strip()
+        db.add(current_user)
 
     await db.commit()
     await db.refresh(house)

@@ -365,6 +365,14 @@ async def delete_collaboration(
             detail="You do not have permission to delete this collaboration.",
         )
 
+    stale_notifs_res = await db.execute(
+        select(Notification).where(
+            Notification.message.ilike(f"%[collab:{collaboration_id}]%")
+        )
+    )
+    for stale_notif in stale_notifs_res.scalars().all():
+        await db.delete(stale_notif)
+
     await db.delete(collab)
     await db.commit()
     return None

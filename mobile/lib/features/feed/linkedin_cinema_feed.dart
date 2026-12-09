@@ -926,125 +926,175 @@ class _LinkedInCinemaFeedState extends State<LinkedInCinemaFeed> {
                 ),
                 const SizedBox(height: 10),
 
-                // Video / Slate Card
-                Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.black,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: CineColors.border),
-                  ),
-                  child: Column(
-                    children: [
-                      // Video Slate Area
-                      Container(
-                        height: isScope ? 175 : 195,
+                // Media Image or Sample Video Slate Card
+                if (post.mediaUrl != null && post.mediaUrl!.trim().isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: Colors.black,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: CineColors.border),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(9),
+                      child: Image.network(
+                        post.mediaUrl!.trim(),
+                        headers: const {'ngrok-skip-browser-warning': 'true'},
                         width: double.infinity,
-                        color: const Color(0xFF0F1015),
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            // Clapperboard watermark
-                            Icon(
-                              Icons.movie_creation_outlined,
-                              size: 72,
-                              color: Colors.white.withValues(alpha: 0.06),
+                        height: isScope ? 200 : 220,
+                        fit: BoxFit.cover,
+                        loadingBuilder: (context, child, loadingProgress) {
+                          if (loadingProgress == null) return child;
+                          return Container(
+                            height: isScope ? 200 : 220,
+                            color: const Color(0xFF0F1015),
+                            alignment: Alignment.center,
+                            child: const CircularProgressIndicator(
+                              color: CineColors.gold,
+                              strokeWidth: 2,
                             ),
-                            // Top Tag Pill
-                            Positioned(
-                              top: 10,
-                              left: 10,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.7),
-                                  borderRadius: BorderRadius.circular(4),
-                                  border: Border.all(
-                                      color: CineColors.gold
-                                          .withValues(alpha: 0.7),
-                                      width: 0.8),
-                                ),
-                                child: Text(
-                                  post.id == 'post-1'
-                                      ? 'WRAP PARTY & BTS'
-                                      : 'AUDITION PREPARATION',
-                                  style: const TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: CineColors.gold,
-                                    letterSpacing: 0.5,
+                          );
+                        },
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          height: 120,
+                          color: const Color(0xFF0F1015),
+                          alignment: Alignment.center,
+                          child: const Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.broken_image_outlined,
+                                  color: CineColors.textMuted, size: 32),
+                              SizedBox(height: 6),
+                              Text('Could not load image',
+                                  style: TextStyle(
+                                      color: CineColors.textMuted,
+                                      fontSize: 11)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                else if (post.id == 'post-1' || post.id == 'post-2')
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: Colors.black,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: CineColors.border),
+                    ),
+                    child: Column(
+                      children: [
+                        // Video Slate Area
+                        Container(
+                          height: isScope ? 175 : 195,
+                          width: double.infinity,
+                          color: const Color(0xFF0F1015),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              // Clapperboard watermark
+                              Icon(
+                                Icons.movie_creation_outlined,
+                                size: 72,
+                                color: Colors.white.withValues(alpha: 0.06),
+                              ),
+                              // Top Tag Pill
+                              Positioned(
+                                top: 10,
+                                left: 10,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.7),
+                                    borderRadius: BorderRadius.circular(4),
+                                    border: Border.all(
+                                        color: CineColors.gold
+                                            .withValues(alpha: 0.7),
+                                        width: 0.8),
+                                  ),
+                                  child: Text(
+                                    post.id == 'post-1'
+                                        ? 'WRAP PARTY & BTS'
+                                        : 'AUDITION PREPARATION',
+                                    style: const TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: CineColors.gold,
+                                      letterSpacing: 0.5,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            // Center Play Button & Timecode
-                            Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color:
-                                        CineColors.gold.withValues(alpha: 0.85),
+                              // Center Play Button & Timecode
+                              Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: CineColors.gold
+                                          .withValues(alpha: 0.85),
+                                    ),
+                                    child: const Icon(Icons.play_arrow_rounded,
+                                        color: Colors.black, size: 28),
                                   ),
-                                  child: const Icon(Icons.play_arrow_rounded,
-                                      color: Colors.black, size: 28),
-                                ),
-                              ],
-                            ),
-                            // Bottom Title Bar
-                            Positioned(
-                              bottom: 0,
-                              left: 0,
-                              right: 0,
-                              child: Container(
-                                padding:
-                                    const EdgeInsets.fromLTRB(12, 16, 12, 8),
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.transparent,
-                                      Colors.black.withValues(alpha: 0.9),
+                                ],
+                              ),
+                              // Bottom Title Bar
+                              Positioned(
+                                bottom: 0,
+                                left: 0,
+                                right: 0,
+                                child: Container(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(12, 16, 12, 8),
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Colors.transparent,
+                                        Colors.black.withValues(alpha: 0.9),
+                                      ],
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        post.videoSlateTitle,
+                                        style: const TextStyle(
+                                          color: CineColors.textPrimary,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 0.5,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        post.id == 'post-1'
+                                            ? 'Dir. Elena Vance • DP David Kim'
+                                            : 'Sequence 12B • Choreography Rehearsal',
+                                        style: const TextStyle(
+                                          color: CineColors.textMuted,
+                                          fontSize: 10,
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      post.videoSlateTitle,
-                                      style: const TextStyle(
-                                        color: CineColors.textPrimary,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      post.id == 'post-1'
-                                          ? 'Dir. Elena Vance • DP David Kim'
-                                          : 'Sequence 12B • Choreography Rehearsal',
-                                      style: const TextStyle(
-                                        color: CineColors.textMuted,
-                                        fontSize: 10,
-                                      ),
-                                    ),
-                                  ],
-                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
 
                 // Action Icons Row: Heart, Comment, Share, Bookmark (Matching Screenshot 1)
                 Padding(

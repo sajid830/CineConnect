@@ -52,9 +52,10 @@ async def send_message(
     if not recipient:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recipient user not found")
 
-    # 3. Authorization: allow direct Talent <-> Talent messaging, or Talent <-> PH with accepted collaboration
+    # 3. Authorization: allow direct same-role messaging (Talent <-> Talent or PH <-> PH),
+    #    or Talent <-> PH with an accepted collaboration
     collab_id = None
-    if current_user.account_type == "talent" and recipient.account_type == "talent":
+    if current_user.account_type == recipient.account_type:
         collab_id = None
     else:
         collab = await get_accepted_collaboration(db, current_user.id, msg_in.recipient_id)

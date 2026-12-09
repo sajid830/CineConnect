@@ -1124,6 +1124,20 @@ class _PostsTab extends ConsumerWidget {
                       style: const TextStyle(fontSize: 14, height: 1.4),
                     ),
                   ],
+                  if (post.mediaUrl != null && post.mediaUrl!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.network(
+                        post.mediaUrl!.trim(),
+                        headers: const {'ngrok-skip-browser-warning': 'true'},
+                        width: double.infinity,
+                        height: 200,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   Row(
                     children: [

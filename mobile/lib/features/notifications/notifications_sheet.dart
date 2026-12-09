@@ -323,32 +323,37 @@ class _NotificationsSheetState extends State<NotificationsSheet> {
     final collabId = notif.collaborationId;
     if (collabId == null) return;
 
+    final wasAccepted = widget.appState.acceptedCollabIds.contains(collabId);
+    final wasDeclined = widget.appState.declinedCollabIds.contains(collabId);
+
     // Instant optimistic visual feedback (0ms)
     widget.appState.acceptedCollabIds.add(collabId);
     widget.appState.declinedCollabIds.remove(collabId);
     widget.appState.markNotificationAsRead(notif.id);
     if (mounted) setState(() {});
 
-    if (mounted && context.mounted) {
-      ScaffoldMessenger.of(context).clearSnackBars();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: CineColors.surfaceElevated,
-          duration: Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-          content: Text(
-            'Collaboration accepted! You can now chat.',
-            style: TextStyle(color: CineColors.gold, fontWeight: FontWeight.bold),
-          ),
-        ),
-      );
-    }
-
     try {
       await widget.appState.acceptCollaboration(collabId);
+      if (mounted && context.mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: CineColors.surfaceElevated,
+            duration: Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              'Collaboration accepted! You can now chat.',
+              style: TextStyle(color: CineColors.gold, fontWeight: FontWeight.bold),
+            ),
+          ),
+        );
+      }
     } catch (e) {
+      if (!wasAccepted) widget.appState.acceptedCollabIds.remove(collabId);
+      if (wasDeclined) widget.appState.declinedCollabIds.add(collabId);
       if (mounted) setState(() {});
       if (mounted && context.mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: CineColors.surfaceElevated,
@@ -363,32 +368,37 @@ class _NotificationsSheetState extends State<NotificationsSheet> {
     final collabId = notif.collaborationId;
     if (collabId == null) return;
 
+    final wasAccepted = widget.appState.acceptedCollabIds.contains(collabId);
+    final wasDeclined = widget.appState.declinedCollabIds.contains(collabId);
+
     // Instant optimistic visual feedback (0ms)
     widget.appState.declinedCollabIds.add(collabId);
     widget.appState.acceptedCollabIds.remove(collabId);
     widget.appState.markNotificationAsRead(notif.id);
     if (mounted) setState(() {});
 
-    if (mounted && context.mounted) {
-      ScaffoldMessenger.of(context).clearSnackBars();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: CineColors.surfaceElevated,
-          duration: Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-          content: Text(
-            'Collaboration invitation declined.',
-            style: TextStyle(color: CineColors.textMuted),
-          ),
-        ),
-      );
-    }
-
     try {
       await widget.appState.rejectCollaboration(collabId);
+      if (mounted && context.mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: CineColors.surfaceElevated,
+            duration: Duration(seconds: 2),
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              'Collaboration invitation declined.',
+              style: TextStyle(color: CineColors.textMuted),
+            ),
+          ),
+        );
+      }
     } catch (e) {
+      if (!wasDeclined) widget.appState.declinedCollabIds.remove(collabId);
+      if (wasAccepted) widget.appState.acceptedCollabIds.add(collabId);
       if (mounted) setState(() {});
       if (mounted && context.mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: CineColors.surfaceElevated,

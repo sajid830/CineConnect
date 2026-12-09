@@ -254,11 +254,11 @@ class _PublicCompanyProfileScreenState
                         _buildTabBar(),
                         const SizedBox(height: 16),
                         if (_activeTab == 0)
-                          _buildPostsTab()
+                          _buildProjectsAndJobsTab()
                         else if (_activeTab == 1)
-                          _buildReelsTab()
+                          _buildPostsTab()
                         else
-                          _buildProjectsAndJobsTab(),
+                          _buildReelsTab(),
                         const SizedBox(height: 24),
                       ],
                     ),
@@ -459,9 +459,9 @@ class _PublicCompanyProfileScreenState
 
   Widget _buildTabBar() {
     final labels = [
+      'Jobs & Projects (${_projects.length + _opportunities.length})',
       'Posts (${_posts.length})',
       'Reels (${_reels.length})',
-      'Jobs & Projects (${_projects.length + _opportunities.length})',
     ];
     return Container(
       decoration: BoxDecoration(
@@ -523,6 +523,20 @@ class _PublicCompanyProfileScreenState
                     post.contentText,
                     style: const TextStyle(fontSize: 14),
                   ),
+                if (post.mediaUrl != null && post.mediaUrl!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.network(
+                      post.mediaUrl!.trim(),
+                      headers: const {'ngrok-skip-browser-warning': 'true'},
+                      width: double.infinity,
+                      height: 200,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 Row(
                   children: [
