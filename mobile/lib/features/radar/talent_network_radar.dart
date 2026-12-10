@@ -1,7 +1,14 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cineconnect/app/theme.dart';
 import '../../core/models/craft_models.dart';
+import '../../core/network/api_client.dart';
+import '../../core/network/api_endpoints.dart';
 import '../../core/state/app_state.dart';
+import '../production_house/chat/chat_screen.dart';
+import '../production_house/company_profile/public_company_profile_screen.dart';
+import '../production_house/data/models/company_profile.dart';
+import '../production_house/talent_discovery/talent_detail_screen.dart';
 
 class TalentNetworkRadarView extends StatefulWidget {
   final CineAppState appState;
@@ -16,6 +23,10 @@ class _TalentNetworkRadarViewState extends State<TalentNetworkRadarView> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   String _selectedCraft = 'All';
+  int _searchMode = 0; // 0: Talent, 1: Production Houses
+  List<CompanyProfile> _studios = [];
+  bool _loadingStudios = false;
+  Timer? _studioDebounce;
 
   static const List<String> _craftFilters = [
     'All',
@@ -30,12 +41,39 @@ class _TalentNetworkRadarViewState extends State<TalentNetworkRadarView> {
     super.initState();
     widget.appState.loadConnections();
     widget.appState.loadConnectionRequests();
+    _loadStudios('');
   }
 
   @override
   void dispose() {
+    _studioDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadStudios(String query) async {
+    setState(() => _loadingStudios = true);
+    try {
+      final params = <String, dynamic>{
+        if (query.trim().isNotEmpty) 'q': query.trim(),
+        'limit': 50,
+      };
+      final res = await ApiClient().get(
+        '${ApiEndpoints.productionHousesCollection}/search',
+        queryParams: params,
+      );
+      if (res is List && mounted) {
+        setState(() {
+          _studios = res
+              .whereType<Map<String, dynamic>>()
+              .map(CompanyProfile.fromJson)
+              .toList();
+          _loadingStudios = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingStudios = false);
+    }
   }
 
   bool _matchesCraft(TalentProfile peer) {
@@ -69,6 +107,10 @@ class _TalentNetworkRadarViewState extends State<TalentNetworkRadarView> {
   }
 
   void _inspectPeerSlate(TalentProfile peer) {
+    bool isFollowing =
+        peer.connectionStatus == ConnectionStatus.connected || peer.isConnected;
+    bool isTogglingFollow = false;
+
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF13141B),
@@ -78,180 +120,279 @@ class _TalentNetworkRadarViewState extends State<TalentNetworkRadarView> {
         side: BorderSide(color: CineColors.gold, width: 1.2),
       ),
       builder: (ctx) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 30),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 30),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    CircleAvatar(
-                      radius: 24,
-                      backgroundColor: CineColors.gold,
-                      child: Text(
-                        peer.avatarUrl,
-                        style: const TextStyle(
-                          color: Colors.black,
-                          fontWeight: FontWeight.w800,
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 24,
+                          backgroundColor: CineColors.gold,
+                          child: Text(
+                            peer.avatarUrl,
+                            style: const TextStyle(
+                              color: Colors.black,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Flexible(
-                                child: Text(
-                                  peer.fullName,
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      peer.fullName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w800,
+                                        color: CineColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  const Icon(Icons.verified, size: 15, color: CineColors.gold),
+                                ],
+                              ),
+                              Text(
+                                peer.primaryCraft,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12, color: CineColors.goldLight),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, color: CineColors.textMuted),
+                          onPressed: () => Navigator.of(ctx).pop(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      peer.headline,
+                      style: const TextStyle(fontSize: 12, color: CineColors.textMuted, height: 1.4),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: CineColors.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: CineColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'DAY RATE',
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    color: CineColors.textMuted,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  peer.dailyCallSheetRate,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: CineColors.gold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                const Text(
+                                  'AVAILABILITY',
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    color: CineColors.textMuted,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  peer.immediateAvailability,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                    color: CineColors.textPrimary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: CineColors.success,
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                              const Icon(Icons.verified, size: 15, color: CineColors.gold),
-                            ],
-                          ),
-                          Text(
-                            peer.primaryCraft,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12, color: CineColors.goldLight),
+                              ],
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.close, color: CineColors.textMuted),
-                      onPressed: () => Navigator.of(ctx).pop(),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'VERIFIED GEAR',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: CineColors.gold,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  peer.headline,
-                  style: const TextStyle(fontSize: 12, color: CineColors.textMuted, height: 1.4),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: CineColors.surface,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: CineColors.border),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 4),
+                    Text(
+                      peer.verifiedGear.join(' • '),
+                      style: const TextStyle(fontSize: 11.5, color: CineColors.textPrimary),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'FILM CREDITS',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: CineColors.gold,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    ...peer.filmography.map(
+                      (credit) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Row(
                           children: [
-                            const Text(
-                              'DAY RATE',
-                              style: TextStyle(
-                                fontSize: 9,
-                                color: CineColors.textMuted,
-                                fontWeight: FontWeight.bold,
+                            const Icon(Icons.movie_outlined, size: 14, color: CineColors.gold),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${credit.filmTitle} (${credit.releaseYear}) — ${credit.craftRole}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: CineColors.textPrimary,
+                                ),
                               ),
                             ),
-                            Text(
-                              peer.dailyCallSheetRate,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: CineColors.gold,
-                              ),
-                            ),
+                            const Icon(Icons.verified, size: 14, color: CineColors.gold),
                           ],
                         ),
                       ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            const Text(
-                              'AVAILABILITY',
-                              style: TextStyle(
-                                fontSize: 9,
-                                color: CineColors.textMuted,
-                                fontWeight: FontWeight.bold,
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: isTogglingFollow
+                            ? null
+                            : () async {
+                                setSheetState(() => isTogglingFollow = true);
+                                try {
+                                  final nowFollowing = await widget.appState.toggleFollowUser(peer.id);
+                                  if (ctx.mounted) {
+                                    setSheetState(() {
+                                      isFollowing = nowFollowing;
+                                      isTogglingFollow = false;
+                                    });
+                                  }
+                                  _showFeedback(
+                                    nowFollowing
+                                        ? 'Following ${peer.fullName}'
+                                        : 'Unfollowed ${peer.fullName}',
+                                  );
+                                } catch (e) {
+                                  if (ctx.mounted) {
+                                    setSheetState(() => isTogglingFollow = false);
+                                  }
+                                  _showFeedback('Failed to update follow: $e');
+                                }
+                              },
+                        icon: isTogglingFollow
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.black,
+                                ),
+                              )
+                            : Icon(
+                                isFollowing ? Icons.check : Icons.person_add_alt_1,
+                                size: 16,
                               ),
-                            ),
-                            Text(
-                              peer.immediateAvailability,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: CineColors.success,
+                        label: Text(isFollowing ? 'Following' : 'Follow'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: isFollowing
+                              ? CineColors.surfaceElevated
+                              : CineColors.gold,
+                          foregroundColor: isFollowing
+                              ? CineColors.gold
+                              : Colors.black,
+                          side: isFollowing
+                              ? const BorderSide(color: CineColors.gold)
+                              : BorderSide.none,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ),
+                    if (peer.id.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => ChatScreen(collaborationId: peer.id),
                               ),
-                            ),
-                          ],
+                            );
+                          },
+                          icon: const Icon(Icons.chat_bubble_outline, size: 17, color: CineColors.gold),
+                          label: const Text('Message', style: TextStyle(color: CineColors.gold, fontWeight: FontWeight.bold)),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: CineColors.gold),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: TextButton.icon(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => TalentDetailScreen(talentId: peer.id),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.person_outline, size: 18, color: CineColors.textPrimary),
+                          label: const Text(
+                            'View Full Profile (Posts, Portfolio & Reels)',
+                            style: TextStyle(color: CineColors.textPrimary, fontWeight: FontWeight.w600),
+                          ),
                         ),
                       ),
                     ],
-                  ),
+                  ],
                 ),
-                const SizedBox(height: 14),
-                const Text(
-                  'VERIFIED GEAR',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: CineColors.gold,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  peer.verifiedGear.join(' • '),
-                  style: const TextStyle(fontSize: 11.5, color: CineColors.textPrimary),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'FILM CREDITS',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: CineColors.gold,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                ...peer.filmography.map(
-                  (credit) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.movie_outlined, size: 14, color: CineColors.gold),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '${credit.filmTitle} (${credit.releaseYear}) — ${credit.craftRole}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: CineColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        const Icon(Icons.verified, size: 14, color: CineColors.gold),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _buildPeerConnectionAction(ctx, peer),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -268,231 +409,6 @@ class _TalentNetworkRadarViewState extends State<TalentNetworkRadarView> {
     );
   }
 
-  Future<void> _confirmRemoveConnection(BuildContext context, TalentProfile peer) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF13141C),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: CineColors.gold, width: 1),
-        ),
-        title: const Text('Remove Connection', style: TextStyle(color: CineColors.textPrimary)),
-        content: Text(
-          'Are you sure you want to remove ${peer.fullName} from your connections? You will no longer be connected on CineConnect.',
-          style: const TextStyle(color: CineColors.textMuted),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel', style: TextStyle(color: CineColors.textMuted)),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade900),
-            child: const Text('Remove', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      try {
-        await widget.appState.removeConnectionWithPeer(peer.id);
-        _showFeedback('Removed connection with ${peer.fullName}');
-      } catch (e) {
-        _showFeedback('Failed to remove connection: $e');
-      }
-    }
-  }
-
-  Future<void> _confirmCancelRequest(BuildContext context, TalentProfile peer) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF13141C),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: CineColors.gold, width: 1),
-        ),
-        title: const Text('Cancel Request', style: TextStyle(color: CineColors.textPrimary)),
-        content: Text(
-          'Withdraw your pending connection request to ${peer.fullName}?',
-          style: const TextStyle(color: CineColors.textMuted),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Keep', style: TextStyle(color: CineColors.textMuted)),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.amber.shade900),
-            child: const Text('Withdraw', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      try {
-        await widget.appState.removeConnectionWithPeer(peer.id);
-        _showFeedback('Connection request withdrawn');
-      } catch (e) {
-        _showFeedback('Failed to withdraw request: $e');
-      }
-    }
-  }
-
-  Widget _buildPeerConnectionAction(BuildContext ctx, TalentProfile peer) {
-    final status = peer.connectionStatus;
-    if (status == ConnectionStatus.connected || peer.isConnected) {
-      return Row(
-        children: [
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              decoration: BoxDecoration(
-                color: CineColors.surfaceElevated,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: CineColors.gold.withValues(alpha: 0.5)),
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.check_circle_rounded, size: 16, color: CineColors.gold),
-                  SizedBox(width: 6),
-                  Text('Connected', style: TextStyle(color: CineColors.gold, fontWeight: FontWeight.bold)),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          OutlinedButton.icon(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              _confirmRemoveConnection(context, peer);
-            },
-            icon: const Icon(Icons.person_remove_outlined, size: 16, color: Colors.redAccent),
-            label: const Text('Remove', style: TextStyle(color: Colors.redAccent, fontSize: 12)),
-            style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: Colors.redAccent, width: 0.8),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            ),
-          ),
-        ],
-      );
-    }
-
-    if (status == ConnectionStatus.pendingSent) {
-      return Row(
-        children: [
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              decoration: BoxDecoration(
-                color: CineColors.surfaceElevated,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: CineColors.border),
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.access_time_rounded, size: 16, color: CineColors.textMuted),
-                  SizedBox(width: 6),
-                  Text('Request Sent (Pending)', style: TextStyle(color: CineColors.textMuted, fontSize: 12.5)),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          OutlinedButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              _confirmCancelRequest(context, peer);
-            },
-            style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: CineColors.border),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            ),
-            child: const Text('Withdraw', style: TextStyle(color: CineColors.textMuted, fontSize: 12)),
-          ),
-        ],
-      );
-    }
-
-    if (status == ConnectionStatus.pendingReceived) {
-      return Row(
-        children: [
-          Expanded(
-            child: ElevatedButton.icon(
-              onPressed: () async {
-                final connId = peer.connectionId ?? widget.appState.peerConnectionIds[peer.id];
-                if (connId != null) {
-                  Navigator.of(ctx).pop();
-                  try {
-                    await widget.appState.acceptConnectionRequest(connId);
-                    _showFeedback('Connected with ${peer.fullName}!');
-                  } catch (e) {
-                    _showFeedback('Failed to accept: $e');
-                  }
-                }
-              },
-              icon: const Icon(Icons.check, size: 16),
-              label: const Text('Accept Request'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: CineColors.gold,
-                foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(vertical: 12),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          OutlinedButton(
-            onPressed: () async {
-              final connId = peer.connectionId ?? widget.appState.peerConnectionIds[peer.id];
-              if (connId != null) {
-                Navigator.of(ctx).pop();
-                try {
-                  await widget.appState.rejectConnectionRequest(connId);
-                  _showFeedback('Declined request');
-                } catch (e) {
-                  _showFeedback('Failed to decline: $e');
-                }
-              }
-            },
-            style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: CineColors.border),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            ),
-            child: const Text('Decline', style: TextStyle(color: CineColors.textMuted, fontSize: 12)),
-          ),
-        ],
-      );
-    }
-
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton.icon(
-        onPressed: () async {
-          Navigator.of(ctx).pop();
-          try {
-            await widget.appState.sendConnectionRequest(peer.id);
-            _showFeedback('Connection request sent to ${peer.fullName}!');
-          } catch (e) {
-            _showFeedback('Failed to send request: $e');
-          }
-        },
-        icon: const Icon(Icons.person_add, size: 16),
-        label: const Text('Send collaboration request'),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: CineColors.gold,
-          foregroundColor: Colors.black,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-        ),
-      ),
-    );
-  }
 
   void _showIncomingRequestsSheet(BuildContext context) {
     showModalBottomSheet(
@@ -669,13 +585,103 @@ class _TalentNetworkRadarViewState extends State<TalentNetworkRadarView> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Container(
+              decoration: BoxDecoration(
+                color: CineColors.surfaceElevated,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: CineColors.border),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => setState(() => _searchMode = 0),
+                      borderRadius: BorderRadius.circular(9),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        decoration: BoxDecoration(
+                          color: _searchMode == 0
+                              ? CineColors.gold.withValues(alpha: 0.18)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(9),
+                          border: _searchMode == 0
+                              ? Border.all(color: CineColors.gold)
+                              : null,
+                        ),
+                        child: Text(
+                          'Talent',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: _searchMode == 0
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                            color: _searchMode == 0
+                                ? CineColors.gold
+                                : CineColors.textMuted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: InkWell(
+                      onTap: () {
+                        setState(() => _searchMode = 1);
+                        _loadStudios(_searchQuery);
+                      },
+                      borderRadius: BorderRadius.circular(9),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        decoration: BoxDecoration(
+                          color: _searchMode == 1
+                              ? CineColors.gold.withValues(alpha: 0.18)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(9),
+                          border: _searchMode == 1
+                              ? Border.all(color: CineColors.gold)
+                              : null,
+                        ),
+                        child: Text(
+                          'Production Houses',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: _searchMode == 1
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                            color: _searchMode == 1
+                                ? CineColors.gold
+                                : CineColors.textMuted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
             child: TextField(
               controller: _searchController,
-              onChanged: (value) => setState(() => _searchQuery = value),
+              onChanged: (value) {
+                setState(() => _searchQuery = value);
+                if (_searchMode == 1) {
+                  _studioDebounce?.cancel();
+                  _studioDebounce = Timer(
+                    const Duration(milliseconds: 350),
+                    () => _loadStudios(value),
+                  );
+                }
+              },
               style: const TextStyle(fontSize: 13, color: CineColors.textPrimary),
               decoration: InputDecoration(
-                hintText: 'Search talent, craft or gear',
+                hintText: _searchMode == 0
+                    ? 'Search talent, craft or gear'
+                    : 'Search studios by studio name or location',
                 hintStyle: const TextStyle(fontSize: 12.5, color: CineColors.textMuted),
                 prefixIcon: const Icon(Icons.search_rounded, size: 20, color: CineColors.textMuted),
                 suffixIcon: _searchQuery.isNotEmpty
@@ -684,6 +690,7 @@ class _TalentNetworkRadarViewState extends State<TalentNetworkRadarView> {
                         onPressed: () {
                           _searchController.clear();
                           setState(() => _searchQuery = '');
+                          if (_searchMode == 1) _loadStudios('');
                         },
                       )
                     : null,
@@ -697,6 +704,123 @@ class _TalentNetworkRadarViewState extends State<TalentNetworkRadarView> {
               ),
             ),
           ),
+          if (_searchMode == 1) ...[
+            if (_loadingStudios)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 48),
+                child: Center(
+                  child: CircularProgressIndicator(color: CineColors.gold),
+                ),
+              )
+            else if (_studios.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 48),
+                child: Center(
+                  child: Text(
+                    'No production houses found.',
+                    style: TextStyle(color: CineColors.textMuted, fontSize: 13),
+                  ),
+                ),
+              )
+            else
+              ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                itemCount: _studios.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (context, index) {
+                  final s = _studios[index];
+                  return InkWell(
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            PublicCompanyProfileScreen(houseId: s.id),
+                      ),
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: CineColors.surfaceCard,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: CineColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 22,
+                            backgroundColor:
+                                CineColors.gold.withValues(alpha: 0.18),
+                            child: Text(
+                              s.initials,
+                              style: const TextStyle(
+                                color: CineColors.gold,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        s.companyName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.bold,
+                                          color: CineColors.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    if (s.isVerified) ...const [
+                                      SizedBox(width: 4),
+                                      Icon(
+                                        Icons.verified,
+                                        size: 14,
+                                        color: CineColors.gold,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                if (s.specialization.isNotEmpty)
+                                  Text(
+                                    s.specialization,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: CineColors.goldLight,
+                                    ),
+                                  ),
+                                if (s.location.isNotEmpty)
+                                  Text(
+                                    s.location,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: CineColors.textMuted,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right,
+                            color: CineColors.gold,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ] else ...[
           SizedBox(
             height: 40,
             child: ListView.separated(
@@ -880,6 +1004,7 @@ class _TalentNetworkRadarViewState extends State<TalentNetworkRadarView> {
               itemBuilder: (context, index) => _exploreTile(peers[index], index),
             ),
         ],
+      ],
       ),
     );
   }

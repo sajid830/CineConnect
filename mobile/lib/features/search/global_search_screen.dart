@@ -540,7 +540,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen>
         ),
         trailing: const Icon(Icons.chevron_right, color: CineColors.textMuted, size: 20),
         onTap: () {
-          context.push('/company-profile');
+          final id = ph['id']?.toString() ?? ph['user_id']?.toString() ?? '';
+          if (id.isNotEmpty) {
+            context.push('/studio-profile/$id');
+          }
         },
       ),
     );

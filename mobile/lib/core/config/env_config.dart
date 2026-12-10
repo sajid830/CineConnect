@@ -94,14 +94,21 @@ class EnvConfig {
 
   /// Authoritative authentication callback URI.
   ///
-  /// On mobile platforms (Android/iOS): returns [mobileAuthCallbackUri].
-  /// On web: uses the browser origin with custom query parameters for tab sync.
+  /// On mobile signup: uses the public backend `/auth-callback` page so opening
+  /// the confirmation email on a PC browser displays a clear success page
+  /// ("Email Confirmed Successfully! Go to Sign In page") instead of a blank screen,
+  /// while mobile browsers automatically deep-link back into the app.
+  /// On password recovery / web: uses [mobileAuthCallbackUri] or web origin.
   static String authCallbackUrl({bool isRecovery = false}) {
     if (kIsWeb) {
       final param = isRecovery ? 'recovery=true' : 'confirmed=true';
       return '${Uri.base.origin}/?$param';
     }
-    return mobileAuthCallbackUri;
+    if (isRecovery) {
+      return mobileAuthCallbackUri;
+    }
+    final cleanBase = fromEnvironment().apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    return '$cleanBase/auth-callback';
   }
 
   /// Validates whether an incoming URI is a trusted authentication callback for CineConnect.

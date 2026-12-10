@@ -16,7 +16,7 @@ abstract class CollaborationRepository {
   Future<List<Collaboration>> getCollaborations();
 
   Future<void> invite({
-    required String projectId,
+    String? projectId,
     required String talentId,
     String? role,
   });
@@ -69,13 +69,13 @@ class RemoteCollaborationRepository implements CollaborationRepository {
 
   @override
   Future<void> invite({
-    required String projectId,
+    String? projectId,
     required String talentId,
     String? role,
   }) async {
     try {
       final body = <String, dynamic>{
-        'project_id': projectId,
+        if (projectId != null && projectId.isNotEmpty) 'project_id': projectId,
         'talent_id': talentId,
         if (role != null && role.isNotEmpty) 'role': role,
       };
@@ -159,19 +159,20 @@ class MockCollaborationRepository implements CollaborationRepository {
 
   @override
   Future<void> invite({
-    required String projectId,
+    String? projectId,
     required String talentId,
     String? role,
   }) async {
     await Future.delayed(const Duration(milliseconds: 700));
+    final pid = projectId ?? 'direct';
     final exists = _records.any(
-      (r) => r.projectId == projectId && r.talentId == talentId,
+      (r) => r.projectId == pid && r.talentId == talentId,
     );
     if (exists) throw const AlreadyInvitedException();
     _records.add(
       _CollabRecord(
         id: 'mock-${DateTime.now().millisecondsSinceEpoch}',
-        projectId: projectId,
+        projectId: pid,
         talentId: talentId,
         status: CollaborationStatus.invited,
         invitedAt: DateTime.now(),

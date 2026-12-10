@@ -663,8 +663,6 @@ class _ReelPlayerItemState extends State<_ReelPlayerItem> {
       if (widget.isCurrent) {
         if (_controller == null) {
           _initPlayer();
-        } else if (_isInitialized) {
-          _controller?.play();
         }
       } else {
         _controller?.pause();
@@ -705,9 +703,6 @@ class _ReelPlayerItemState extends State<_ReelPlayerItem> {
       }
 
       controller.setLooping(true);
-      if (widget.isCurrent) {
-        controller.play();
-      }
 
       setState(() {
         _isInitialized = true;

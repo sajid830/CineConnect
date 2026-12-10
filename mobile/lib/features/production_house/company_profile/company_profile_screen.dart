@@ -17,6 +17,7 @@ import 'package:cineconnect/shared/widgets/app_card.dart';
 import 'package:cineconnect/shared/widgets/async_body.dart';
 import 'package:cineconnect/shared/widgets/empty_state.dart';
 import 'package:cineconnect/shared/widgets/status_pill.dart';
+import 'package:cineconnect/features/production_house/applications/audition_video_player_dialog.dart';
 import 'package:cineconnect/features/production_house/applications/applications_provider.dart';
 import 'package:cineconnect/features/production_house/collaboration/collaborations_provider.dart';
 import 'package:cineconnect/features/production_house/home/home_provider.dart';
@@ -32,9 +33,21 @@ import 'package:cineconnect/features/profile/followers_list_sheet.dart';
 final studioPostsProvider = FutureProvider.autoDispose.family<List<CineFeedPost>, String>((ref, studioId) async {
   final client = ApiClient();
   try {
-    final res = await client.get(ApiEndpoints.postsCollection);
+    final res = await client.get(ApiEndpoints.myPosts);
     if (res is List) {
       return res.map((e) => CineFeedPost.fromJson(e as Map<String, dynamic>)).toList();
+    }
+  } catch (_) {}
+  return [];
+});
+
+/// Provider for studio reels
+final studioReelsProvider = FutureProvider.autoDispose.family<List<CineReelItem>, String>((ref, studioId) async {
+  final client = ApiClient();
+  try {
+    final res = await client.get(ApiEndpoints.myReels);
+    if (res is List) {
+      return res.map((e) => CineReelItem.fromJson(e as Map<String, dynamic>)).toList();
     }
   } catch (_) {}
   return [];
@@ -765,10 +778,7 @@ class _ProfileViewState extends ConsumerState<_ProfileView> {
         );
       case 2:
       default:
-        return const EmptyState(
-          message: 'No reels yet',
-          icon: Icons.video_collection_outlined,
-        );
+        return _ReelsTab(companyProfile: p);
     }
   }
 
@@ -1048,6 +1058,63 @@ class _PostsTab extends ConsumerWidget {
                         ),
                       ),
                       StatusPill(label: post.guildBadge, color: AppColors.gold),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        tooltip: 'Delete post',
+                        icon: const Icon(
+                          Icons.delete_outline,
+                          size: 20,
+                          color: AppColors.error,
+                        ),
+                        onPressed: () async {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (dCtx) => AlertDialog(
+                              title: const Text('Delete post?'),
+                              content: const Text(
+                                'Are you sure you want to delete this post?',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.of(dCtx).pop(false),
+                                  child: const Text('Cancel'),
+                                ),
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.of(dCtx).pop(true),
+                                  child: const Text(
+                                    'Delete',
+                                    style: TextStyle(color: AppColors.error),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmed != true) return;
+                          try {
+                            await ApiClient().delete(
+                              ApiEndpoints.postDetails(post.id),
+                            );
+                            ref.invalidate(
+                              studioPostsProvider(companyProfile.id),
+                            );
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Post deleted')),
+                              );
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Could not delete post: $e'),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                      ),
                     ],
                   ),
                   if (post.contentText.isNotEmpty) ...[
@@ -1055,6 +1122,20 @@ class _PostsTab extends ConsumerWidget {
                     Text(
                       post.contentText,
                       style: const TextStyle(fontSize: 14, height: 1.4),
+                    ),
+                  ],
+                  if (post.mediaUrl != null && post.mediaUrl!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.network(
+                        post.mediaUrl!.trim(),
+                        headers: const {'ngrok-skip-browser-warning': 'true'},
+                        width: double.infinity,
+                        height: 200,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                      ),
                     ),
                   ],
                   const SizedBox(height: 12),
@@ -1083,6 +1164,170 @@ class _PostsTab extends ConsumerWidget {
                         )).toList(),
                       ),
                     ],
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _ReelsTab extends ConsumerWidget {
+  final CompanyProfile companyProfile;
+
+  const _ReelsTab({required this.companyProfile});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final reelsAsync = ref.watch(studioReelsProvider(companyProfile.id));
+
+    return reelsAsync.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 32),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (_, __) => Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Could not load reels',
+              style: TextStyle(color: AppColors.textMuted),
+            ),
+          ),
+          TextButton(
+            onPressed: () =>
+                ref.invalidate(studioReelsProvider(companyProfile.id)),
+            child: const Text('Try again'),
+          ),
+        ],
+      ),
+      data: (reels) {
+        if (reels.isEmpty) {
+          return const EmptyState(
+            message: 'No reels yet',
+            icon: Icons.video_collection_outlined,
+          );
+        }
+        return ListView.separated(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: reels.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 12),
+          itemBuilder: (context, i) {
+            final reel = reels[i];
+            final videoSrc = reel.playbackUrl ?? reel.mediaUrl;
+            return AppCard(
+              onTap: videoSrc != null && videoSrc.isNotEmpty
+                  ? () {
+                      showDialog(
+                        context: context,
+                        builder: (_) => AuditionVideoPlayerDialog(
+                          downloadUrl: videoSrc,
+                          candidateName: companyProfile.companyName,
+                          projectTitle: reel.title,
+                        ),
+                      );
+                    }
+                  : null,
+              child: Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: AppColors.gold.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.gold),
+                    ),
+                    child: const Icon(
+                      Icons.play_arrow_rounded,
+                      color: AppColors.gold,
+                      size: 26,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          reel.title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                        if (reel.craftSpecialty.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            reel.craftSpecialty,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Delete reel',
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      size: 20,
+                      color: AppColors.error,
+                    ),
+                    onPressed: () async {
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (dCtx) => AlertDialog(
+                          title: const Text('Delete reel?'),
+                          content: const Text(
+                            'Are you sure you want to delete this reel?',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.of(dCtx).pop(false),
+                              child: const Text('Cancel'),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.of(dCtx).pop(true),
+                              child: const Text(
+                                'Delete',
+                                style: TextStyle(color: AppColors.error),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (confirmed != true) return;
+                      try {
+                        await ApiClient().delete(
+                          ApiEndpoints.reelDetails(reel.id),
+                        );
+                        ref.invalidate(
+                          studioReelsProvider(companyProfile.id),
+                        );
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Reel deleted')),
+                          );
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Could not delete reel: $e'),
+                            ),
+                          );
+                        }
+                      }
+                    },
                   ),
                 ],
               ),

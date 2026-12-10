@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:cineconnect/app/theme.dart';
 import 'package:cineconnect/core/models/craft_models.dart';
 import 'package:cineconnect/core/network/api_client.dart';
 import 'package:cineconnect/core/network/api_endpoints.dart';
+import 'package:cineconnect/features/production_house/chat/chat_screen.dart';
 import 'package:cineconnect/features/production_house/applications/audition_video_player_dialog.dart';
 import 'package:cineconnect/features/production_house/data/models/talent.dart';
 import 'package:cineconnect/shared/widgets/app_card.dart';
@@ -54,22 +56,27 @@ class TalentDetailScreen extends ConsumerWidget {
         value: talentAsync,
         errorMessage: 'Could not load this profile',
         onRetry: () => ref.invalidate(talentDetailProvider(talentId)),
-        data: (t) => _ProfileView(talent: t),
+        data: (t) => TalentProfileBody(talent: t),
       ),
     );
   }
 }
 
-class _ProfileView extends StatefulWidget {
+class TalentProfileBody extends StatefulWidget {
   final Talent talent;
+  final bool embedded;
 
-  const _ProfileView({required this.talent});
+  const TalentProfileBody({
+    super.key,
+    required this.talent,
+    this.embedded = false,
+  });
 
   @override
-  State<_ProfileView> createState() => _ProfileViewState();
+  State<TalentProfileBody> createState() => _TalentProfileBodyState();
 }
 
-class _ProfileViewState extends State<_ProfileView> {
+class _TalentProfileBodyState extends State<TalentProfileBody> {
   static const _tabs = ['Portfolio', 'Posts', 'Reels'];
   int _activeTab = 0;
   late bool _isFollowing;
@@ -130,10 +137,7 @@ class _ProfileViewState extends State<_ProfileView> {
   @override
   Widget build(BuildContext context) {
     final t = widget.talent;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
+    final content = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Center(child: InitialsAvatar(initials: t.initials, radius: 46)),
@@ -260,7 +264,31 @@ class _ProfileViewState extends State<_ProfileView> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: InviteButton(talent: t),
+                  child: (Supabase.instance.client.auth.currentUser
+                                  ?.userMetadata?['account_type']
+                                  ?.toString()
+                                  .toLowerCase() ??
+                              'talent') ==
+                          'production_house'
+                      ? InviteButton(talent: t)
+                      : OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => ChatScreen(collaborationId: t.id),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.chat_bubble_outline, size: 18, color: AppColors.gold),
+                          label: const Text(
+                            'Message',
+                            style: TextStyle(color: AppColors.gold, fontWeight: FontWeight.bold),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: AppColors.gold),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                        ),
                 ),
               ],
             ),
@@ -335,7 +363,15 @@ class _ProfileViewState extends State<_ProfileView> {
 
             const SizedBox(height: 28),
           ],
-        ),
+        );
+
+    if (widget.embedded) {
+      return content;
+    }
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: content,
       ),
     );
   }

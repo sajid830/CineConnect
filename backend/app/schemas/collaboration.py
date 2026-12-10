@@ -6,7 +6,7 @@ from app.schemas.user import TalentSummaryResponse
 
 
 class CollaborationCreate(BaseModel):
-    project_id: UUID = Field(..., json_schema_extra={"example": "123e4567-e89b-12d3-a456-426614174000"})
+    project_id: Optional[UUID] = Field(None, json_schema_extra={"example": "123e4567-e89b-12d3-a456-426614174000"})
     talent_id: UUID = Field(..., json_schema_extra={"example": "234e5678-e89b-12d3-a456-426614174000"})
     role: Optional[str] = Field(None, json_schema_extra={"example": "Lead Cinematographer"})
 

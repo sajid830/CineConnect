@@ -11,6 +11,8 @@ abstract class ApplicationRepository {
 
   Future<List<JobApplication>> getApplicationsForProject(String projectId);
 
+  Future<JobApplication?> getApplicationById(String id);
+
   Future<void> updateStatus(String id, ApplicationStatus status);
 
   Future<String> getResumeDownloadUrl(String applicationId);
@@ -78,6 +80,24 @@ class MockApplicationRepository implements ApplicationRepository {
   Future<List<JobApplication>> getApplicationsForProject(String projectId) async {
     final all = await getApplications();
     return all.where((a) => a.projectId == projectId).toList();
+  }
+
+  @override
+  Future<JobApplication?> getApplicationById(String id) async {
+    await Future.delayed(const Duration(milliseconds: 300));
+    final record = _records.where((r) => r.id == id).firstOrNull;
+    if (record == null) return null;
+    final talent = await _talentRepository.getTalent(record.talentId);
+    return JobApplication(
+      id: record.id,
+      opportunityId: record.opportunityId,
+      talent: talent,
+      status: record.status,
+      coverLetter: record.coverLetter,
+      appliedAt: record.appliedAt,
+      resumeUrl: record.resumeUrl,
+      reelUrl: record.reelUrl,
+    );
   }
 
   @override
@@ -187,7 +207,7 @@ class RemoteApplicationRepository implements ApplicationRepository {
     await _client.patch(ApiEndpoints.applicationStatus(id), body: body);
   }
 
-  /// Helper to fetch a single application by ID
+  @override
   Future<JobApplication?> getApplicationById(String id) async {
     try {
       final res = await _client.get(ApiEndpoints.applicationDetails(id));

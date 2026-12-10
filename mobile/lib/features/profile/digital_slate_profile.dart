@@ -356,7 +356,13 @@ class _DigitalSlateProfileViewState extends State<DigitalSlateProfileView> {
       );
     }
 
-    final postsCount = widget.appState.reels.length + widget.appState.feedPosts.length;
+    final myPosts = widget.appState.feedPosts
+        .where((p) => p.authorId == talent.id)
+        .toList();
+    final myReels = widget.appState.reels
+        .where((r) => r.userId == talent.id)
+        .toList();
+    final postsCount = myReels.length + myPosts.length;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: 120),
@@ -825,7 +831,21 @@ class _DigitalSlateProfileViewState extends State<DigitalSlateProfileView> {
     }
 
     if (_activeTab == 1) {
-      final reels = widget.appState.reels;
+      final myId = widget.appState.myProfile?.id;
+      final reels = myId == null
+          ? <CineReelItem>[]
+          : widget.appState.reels.where((r) => r.userId == myId).toList();
+      if (reels.isEmpty) {
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 40),
+          child: Center(
+            child: Text(
+              'No reels posted yet',
+              style: TextStyle(color: CineColors.textMuted, fontSize: 13),
+            ),
+          ),
+        );
+      }
       return GridView.builder(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
@@ -844,7 +864,22 @@ class _DigitalSlateProfileViewState extends State<DigitalSlateProfileView> {
             title: reel.title,
             subtitle: reel.reelType,
             colors: [const Color(0xFF2A2412), const Color(0xFF141419)],
-            onTap: () => _showInfo(reel.title),
+            onDelete: () => _confirmDeleteReel(reel),
+            onTap: () {
+              final url = reel.playbackUrl ?? reel.mediaUrl;
+              if (url != null && url.trim().isNotEmpty) {
+                showDialog(
+                  context: context,
+                  builder: (_) => AuditionVideoPlayerDialog(
+                    downloadUrl: url.trim(),
+                    candidateName: talent.fullName,
+                    projectTitle: reel.title,
+                  ),
+                );
+              } else {
+                _showInfo(reel.title);
+              }
+            },
           );
         },
       );
@@ -941,7 +976,21 @@ class _DigitalSlateProfileViewState extends State<DigitalSlateProfileView> {
       );
     }
 
-    final posts = widget.appState.feedPosts;
+    final myId = widget.appState.myProfile?.id;
+    final posts = myId == null
+        ? <CineFeedPost>[]
+        : widget.appState.feedPosts.where((p) => p.authorId == myId).toList();
+    if (posts.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(
+          child: Text(
+            'No posts yet',
+            style: TextStyle(color: CineColors.textMuted, fontSize: 13),
+          ),
+        ),
+      );
+    }
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -965,12 +1014,55 @@ class _DigitalSlateProfileViewState extends State<DigitalSlateProfileView> {
     );
   }
 
+  Future<void> _confirmDeleteReel(CineReelItem reel) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: CineColors.surfaceElevated,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: CineColors.border),
+        ),
+        title: const Text(
+          'Delete Reel?',
+          style: TextStyle(color: CineColors.textPrimary, fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          'Remove "${reel.title}" from your reels? This cannot be undone.',
+          style: const TextStyle(color: CineColors.textMuted, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel', style: TextStyle(color: CineColors.textMuted)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await widget.appState.deleteReel(reel.id);
+      _showInfo('Reel deleted.');
+    } catch (e) {
+      _showInfo('Could not delete reel: $e');
+    }
+  }
+
   Widget _gridTile({
     required IconData icon,
     required String title,
     required String subtitle,
     required List<Color> colors,
     required VoidCallback onTap,
+    VoidCallback? onDelete,
   }) {
     return GestureDetector(
       onTap: onTap,
@@ -989,6 +1081,26 @@ class _DigitalSlateProfileViewState extends State<DigitalSlateProfileView> {
             Center(
               child: Icon(icon, size: 28, color: CineColors.gold),
             ),
+            if (onDelete != null)
+              Positioned(
+                top: 4,
+                right: 4,
+                child: GestureDetector(
+                  onTap: onDelete,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.7),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 14,
+                      color: Colors.redAccent,
+                    ),
+                  ),
+                ),
+              ),
             Positioned(
               left: 0,
               right: 0,

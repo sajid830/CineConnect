@@ -144,25 +144,34 @@ async def chat_websocket_endpoint(websocket: WebSocket, token: str = None):
                             await websocket.send_text(json.dumps(echo_data))
                             continue
 
-                    # 2. Verify recipient exists
+                    # 2. Verify sender and recipient exist
+                    sender_res = await session.execute(select(User).where(User.id == user_id))
+                    sender_user = sender_res.scalar_one_or_none()
                     rec_res = await session.execute(select(User).where(User.id == recipient_id))
-                    if not rec_res.scalar_one_or_none():
+                    rec_user = rec_res.scalar_one_or_none()
+                    if not rec_user:
                         await websocket.send_text(json.dumps({"error": "Recipient user not found"}))
                         continue
 
-                    # 3. Verify accepted collaboration authorization
-                    collab = await get_accepted_collaboration(session, user_id, recipient_id)
-                    if not collab:
-                        await websocket.send_text(json.dumps({
-                            "error": "Unauthorized: Messaging is only allowed between talent and production houses with an accepted collaboration."
-                        }))
-                        continue
+                    # 3. Authorization: allow same-role messaging (Talent <-> Talent or PH <-> PH),
+                    #    or accepted Talent <-> PH collaboration
+                    collab_id = None
+                    if sender_user and sender_user.account_type == rec_user.account_type:
+                        collab_id = None
+                    else:
+                        collab = await get_accepted_collaboration(session, user_id, recipient_id)
+                        if not collab:
+                            await websocket.send_text(json.dumps({
+                                "error": "Unauthorized: Messaging is only allowed between talent and production houses with an accepted collaboration."
+                            }))
+                            continue
+                        collab_id = collab.id
 
                     # 4. Persist message to database
                     db_msg = Message(
                         sender_id=user_id,
                         recipient_id=recipient_id,
-                        collaboration_id=collab.id,
+                        collaboration_id=collab_id,
                         client_message_id=client_msg_id,
                         body=body,
                         is_read=False,

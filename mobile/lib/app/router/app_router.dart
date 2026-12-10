@@ -5,6 +5,7 @@ import '../theme.dart';
 import '../../screens/auth_gate.dart';
 import '../../screens/role_selection_screen.dart';
 import '../../screens/auth_screen.dart';
+import '../../screens/splash_screen.dart';
 import '../../screens/forgot_password_screen.dart';
 import '../../screens/verification_screen.dart';
 import '../../features/talent/presentation/talent_portal_screen.dart';
@@ -18,6 +19,7 @@ import '../../features/production_house/applications/application_detail_screen.d
 import '../../features/production_house/talent_discovery/talent_detail_screen.dart';
 import '../../features/production_house/company_profile/company_profile_screen.dart';
 import '../../features/production_house/company_profile/edit_company_profile_screen.dart';
+import '../../features/production_house/company_profile/public_company_profile_screen.dart';
 import '../../features/production_house/chat/chat_screen.dart';
 import '../../features/production_house/chat/chat_list_screen.dart';
 import '../../features/production_house/notifications/notifications_screen.dart';
@@ -71,11 +73,12 @@ Widget appRouterErrorBuilder(BuildContext context, GoRouterState state) => Scaff
 /// 4. Production House Studio Dashboard & Workflow (/production-house, /projects/*, etc.)
 /// 5. Service Diagnostics (/diagnostics)
 final GoRouter appRouter = GoRouter(
-  initialLocation: '/',
+  initialLocation: '/splash',
   errorBuilder: appRouterErrorBuilder,
   redirect: (BuildContext context, GoRouterState state) {
     final location = state.uri.path;
-    final isGoingToAuth = location == '/' ||
+    final isGoingToAuth = location == '/splash' ||
+        location == '/' ||
         location == '/role-selection' ||
         location == '/auth' ||
         location.startsWith('/login') ||
@@ -128,6 +131,13 @@ final GoRouter appRouter = GoRouter(
     return null;
   },
   routes: [
+    // --- Splash Screen (5s Brand Intro) ---
+    GoRoute(
+      path: '/splash',
+      name: 'splash',
+      builder: (context, state) => const SplashScreen(),
+    ),
+
     // --- Shared Onboarding & Account Selection ---
     GoRoute(
       path: '/',
@@ -247,6 +257,14 @@ final GoRouter appRouter = GoRouter(
       path: '/company-profile',
       name: 'company_profile',
       builder: (context, state) => const CompanyProfileScreen(),
+    ),
+    GoRoute(
+      path: '/studio-profile/:id',
+      name: 'public_company_profile',
+      builder: (context, state) {
+        final id = state.pathParameters['id'] ?? '';
+        return PublicCompanyProfileScreen(houseId: id);
+      },
     ),
     GoRoute(
       path: '/company-profile/edit',

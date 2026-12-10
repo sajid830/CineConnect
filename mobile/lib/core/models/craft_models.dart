@@ -346,6 +346,7 @@ class ProductionJobBrief {
   final int requiredMembers;
   final DateTime? workStartDate;
   final String? experience;
+  final String? productionHouseId;
 
   const ProductionJobBrief({
     required this.id,
@@ -368,6 +369,7 @@ class ProductionJobBrief {
     this.requiredMembers = 1,
     this.workStartDate,
     this.experience,
+    this.productionHouseId,
   });
 
   ProductionJobBrief copyWith({
@@ -400,6 +402,7 @@ class ProductionJobBrief {
       requiredMembers: requiredMembers ?? this.requiredMembers,
       workStartDate: workStartDate ?? this.workStartDate,
       experience: experience ?? this.experience,
+      productionHouseId: productionHouseId,
     );
   }
 
@@ -519,6 +522,7 @@ class ProductionJobBrief {
       requiredMembers: (json['required_members'] as num?)?.toInt() ?? 1,
       workStartDate: workDate,
       experience: json['experience']?.toString(),
+      productionHouseId: phId,
     );
   }
 }
@@ -542,6 +546,7 @@ class CineFeedPost {
   final bool isLiked;
   final bool isBookmarked;
   final String? likeInteractionId;
+  final String? mediaUrl;
 
   const CineFeedPost({
     required this.id,
@@ -562,6 +567,7 @@ class CineFeedPost {
     this.isLiked = false,
     this.isBookmarked = false,
     this.likeInteractionId,
+    this.mediaUrl,
   });
 
   CineFeedPost copyWith({
@@ -571,6 +577,7 @@ class CineFeedPost {
     bool? isLiked,
     bool? isBookmarked,
     String? likeInteractionId,
+    String? mediaUrl,
   }) {
     return CineFeedPost(
       id: id,
@@ -591,6 +598,7 @@ class CineFeedPost {
       isLiked: isLiked ?? this.isLiked,
       isBookmarked: isBookmarked ?? this.isBookmarked,
       likeInteractionId: likeInteractionId ?? this.likeInteractionId,
+      mediaUrl: mediaUrl ?? this.mediaUrl,
     );
   }
 
@@ -634,6 +642,7 @@ class CineFeedPost {
       isLiked: json['is_liked'] == true,
       isBookmarked: json['is_bookmarked'] == true,
       likeInteractionId: json['like_interaction_id']?.toString(),
+      mediaUrl: json['media_url']?.toString(),
     );
   }
 }

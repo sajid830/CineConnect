@@ -22,7 +22,6 @@ class ApiEndpoints {
   static const String searchUsers = '$apiPrefix/users/search';
   static String userPortfolio(String userId) => '$apiPrefix/users/$userId/portfolio';
   static String userPosts(String userId) => '$apiPrefix/users/$userId/posts';
-  static String userConnections(String userId) => '$apiPrefix/users/$userId/connections';
   static String userFollowers(String userId) => '$apiPrefix/users/$userId/followers';
   static String userFollowing(String userId) => '$apiPrefix/users/$userId/following';
   static const String myFilmography = '$apiPrefix/users/me/filmography';
@@ -36,8 +35,6 @@ class ApiEndpoints {
   static const String myProjects = '$apiPrefix/projects/my';
   static const String listProjects = '$apiPrefix/projects';
   static String projectDetails(String projectId) => '$apiPrefix/projects/$projectId';
-  static const String searchProjects = '$apiPrefix/projects/search';
-  static String projectOpportunities(String projectId) => '$apiPrefix/projects/$projectId/opportunities';
   static String projectApplications(String projectId) => '$apiPrefix/projects/$projectId/applications';
 
   // ==========================================
@@ -48,7 +45,6 @@ class ApiEndpoints {
   static const String myOpportunities = '$apiPrefix/opportunities/my';
   static String opportunityDetails(String oppId) => '$apiPrefix/opportunities/$oppId';
   static String opportunityStatus(String oppId) => '$apiPrefix/opportunities/$oppId/status';
-  static String opportunityApplications(String oppId) => '$apiPrefix/opportunities/$oppId/applications';
   static const String searchOpportunities = '$apiPrefix/opportunities/search';
 
   // ==========================================
@@ -92,7 +88,6 @@ class ApiEndpoints {
   // 7c. On-Set Stories (24h Ephemeral Feed)
   // ==========================================
   static const String storiesCollection = '$apiPrefix/stories/';
-  static const String myStories = '$apiPrefix/stories/my';
   static String storyDetails(String storyId) => '$apiPrefix/stories/$storyId';
   static String storyPlaybackUrl(String storyId) => '$apiPrefix/stories/$storyId/playback-url';
 
@@ -100,10 +95,7 @@ class ApiEndpoints {
   // 8. Interactions (Likes, Claps, Timecode Critiques)
   // ==========================================
   static const String interactionsCollection = '$apiPrefix/interactions/';
-  static const String myInteractions = '$apiPrefix/interactions/my';
   static String interactionDetails(String interactionId) => '$apiPrefix/interactions/$interactionId';
-  // Fallback path flagged in audit
-  static String postInteractions(String postId) => '$apiPrefix/interactions/posts/$postId/interactions';
 
   // ==========================================
   // 9. Connections & Peer Network (24-Crafts Radar)
@@ -133,7 +125,6 @@ class ApiEndpoints {
   static const String sendMessage = '$apiPrefix/messages/';
   static const String listConversations = '$apiPrefix/messages/conversations';
   static String userConversation(String userId) => '$apiPrefix/messages/conversations/$userId';
-  static String messageDetails(String msgId) => '$apiPrefix/messages/$msgId';
   static const String unreadMessageCount = '$apiPrefix/messages/unread-count';
   static String webSocketChat(String token) {
     final cleanBase = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');

@@ -118,6 +118,9 @@ async def create_production_house(
         logo_url=data.logo_url,
     )
     db.add(house)
+    if data.company_name and data.company_name.strip():
+        current_user.full_name = data.company_name.strip()
+        db.add(current_user)
     await db.commit()
     await db.refresh(house)
     house.user = current_user
@@ -167,6 +170,9 @@ async def update_my_production_house(
     house.specialization = data.specialization
     house.website = data.website
     house.logo_url = data.logo_url
+    if data.company_name and data.company_name.strip():
+        current_user.full_name = data.company_name.strip()
+        db.add(current_user)
 
     await db.commit()
     await db.refresh(house)
@@ -175,7 +181,7 @@ async def update_my_production_house(
     if old_logo_url and old_logo_url != data.logo_url:
         await cleanup_unreferenced_public_media(db=db, urls_to_check=[old_logo_url])
 
-    return house
+    return await _enrich_ph_response(house, db)
 
 
 @router.get("/search", response_model=List[ProductionHouseResponse], summary="Search Production Houses")
@@ -213,7 +219,11 @@ async def get_production_house_by_id(
     current_user: Optional[User] = Depends(get_optional_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(ProductionHouse).where(ProductionHouse.id == house_id))
+    result = await db.execute(
+        select(ProductionHouse).where(
+            or_(ProductionHouse.id == house_id, ProductionHouse.user_id == house_id)
+        )
+    )
     house = result.scalar_one_or_none()
     if not house:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Production house not found")

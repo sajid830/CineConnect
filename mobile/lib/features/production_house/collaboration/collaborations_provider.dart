@@ -9,7 +9,7 @@ class CollaborationsNotifier extends AsyncNotifier<List<Collaboration>> {
   }
 
   Future<void> invite({
-    required String projectId,
+    String? projectId,
     required String talentId,
     String? role,
   }) async {
